@@ -1,0 +1,43 @@
+# cmux-mobile-remote 와 fold-claude-history 가 똑같이 가져야 하는 파일(저장소 뿌리 기준, 한 줄에 하나).
+# fixtures/shared/ 아래 파일은 여기 적지 않아도 전부 비교한다.
+# 이 목록과 scripts/check-shared.sh 도 두 저장소에 똑같이 둔다.
+#
+# 일부러 다르게 두는 파일(여기 넣지 않는다):
+#   agent/server.py · agent/requirements.txt · agent/ecosystem.config.js — 두 에이전트가 하는 일이 다르다
+#   android/core/build.gradle.kts — 맥 주소를 넣는 방식이 다르다(관제실: local.properties 의 cmr.machines,
+#                                    기록: agent.properties 의 두 맥). 둘 다 BuildConfig.CMR_MACHINES 하나로 모은다
+#   android/settings.gradle.kts · android/gradle.properties · android/dev.sh — 앱 모듈 이름이 다르다
+
+scripts/check-shared.sh
+scripts/shared-files.txt
+
+agent/transcript.py
+agent/textclean.py
+agent/resume.py
+agent/tests/test_shared_fixtures.py
+agent/tests/test_textclean.py
+agent/tests/test_transcript_v2.py
+agent/tests/test_transcript_queued.py
+agent/tests/test_recap.py
+agent/tests/test_resume.py
+
+android/build.gradle.kts
+android/gradlew
+android/gradlew.bat
+android/gradle/wrapper/gradle-wrapper.jar
+android/gradle/wrapper/gradle-wrapper.properties
+android/tools/gen_icons.py
+android/core/src/main/java/kr/joonlab/core/Agent.kt
+android/core/src/main/java/kr/joonlab/core/Icons.kt
+android/core/src/main/java/kr/joonlab/core/IconsGen.kt
+android/core/src/main/java/kr/joonlab/core/Markdown.kt
+android/core/src/main/java/kr/joonlab/core/Split.kt
+android/core/src/main/java/kr/joonlab/core/TextSize.kt
+android/core/src/main/java/kr/joonlab/core/Theme.kt
+android/core/src/main/res/font/pretendard_bold.otf
+android/core/src/main/res/font/pretendard_medium.otf
+android/core/src/main/res/font/pretendard_regular.otf
+android/core/src/main/res/font/pretendard_semibold.otf
+
+ios/.gitignore
+LICENSE

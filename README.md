@@ -187,7 +187,7 @@ cd android && ./dev.sh run      # 빌드 → adb 설치 → 실행 (./dev.sh bui
 | `CMR_SCREENLOG` | `on` | 화면 적립 켜기/끄기 |
 | `CMR_DATA` | `agent/data` | 감사 로그·화면 적립·스니펫 폴더(git 에 안 올라감) |
 | `CMR_CLAUDE_DIR` | `~/.claude` | Claude Code 설정 폴더 |
-| `CMR_HAND_LIB` | `$CMR_CLAUDE_DIR/scripts/hand-lib.py` | 선택. 두 맥 사이 세션 소유 확인용 개인 도구 경로. 파일이 없으면 그 검사만 건너뜁니다(`agent/resume.py` 머리말 참고) |
+| `CMR_HAND_LIB` | 비어 있음 | 선택. 두 맥 사이 세션 소유 확인용 개인 도구 경로. 비어 있거나 파일이 없으면 그 검사만 건너뜁니다(`agent/resume.py` 머리말 참고) |
 | `CMR_NAMES_FILE` | `session-names.json` | 선택. `CMR_CLAUDE_DIR` 안의 세션 이름표 파일 |
 | `CMR_UPLOAD_DIR` | `~/Downloads/cmux-mobile` | 폰에서 올린 파일을 둘 폴더 |
 | `CMR_STATUSLINE_DIR` | `~/Library/Caches/cmr-statusline` | 상태줄 사이드카 폴더(`agent/statusline-sidecar.sh` 와 같게) |
@@ -234,10 +234,18 @@ Claude Code 와 함께 약 사흘 동안 만들었습니다. 첫날 저녁에 �
 
 ```bash
 agent/.venv/bin/pip install pytest
-agent/.venv/bin/python -m pytest agent/tests          # vendor/cmux-dash 가 있어야 돈다(상태 판정·대화 읽기 테스트가 그쪽 모듈을 쓴다)
+agent/.venv/bin/python -m pytest agent/tests          # vendor/cmux-dash 가 있어야 돈다(상태 판정 테스트가 그쪽 모듈을 쓴다)
 ```
 
 테스트용 화면 표본(`agent/tests/fixtures/`)은 실제 테스트 세션에서 뜬 화면 모양을 유지하되, 경로와 문구는 가상의 것으로 바꿨습니다.
+
+### 기록 앱과 나눠 쓰는 코드
+
+대화 읽기(`agent/transcript.py`·`agent/textclean.py`), 이어가기 판정(`agent/resume.py`), 안드로이드 `core` 모듈 일부는 [fold-claude-history](https://github.com/joonlab/fold-claude-history) 와 같은 파일입니다. 목록은 `scripts/shared-files.txt` 에 있습니다. 두 저장소는 가상 세션 표본 `fixtures/shared/` 와 그 기대값도 똑같이 가지고, `agent/tests/test_shared_fixtures.py` 가 각자의 파서로 같은 값을 내는지 봅니다.
+
+```bash
+scripts/check-shared.sh ../fold-claude-history   # 어긋난 파일이 있으면 diff 를 보여 주고 1 로 끝난다
+```
 
 ## 관련 프로젝트
 

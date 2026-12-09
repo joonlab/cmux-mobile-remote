@@ -11,9 +11,11 @@
      ★ 사이드카는 파일 동기화로 건너오므로 **늦다**(실측: 한 맥에서 막 이어간 세션을 다른 맥은 몇 초간
      옛 pid(이미 죽음)로 봤다 → 사이드카만 믿으면 통과시킨다). 그래서 상대의 cmux 를 직접 본다
 
-②는 제가 두 맥 사이에서 세션을 넘기려고 따로 쓰는 개인 도구(hand-lib)가 있을 때만 켜진다.
-CMR_HAND_LIB 가 가리키는 파일이 없으면 owner 는 «모름»(None)이고 나머지 검사만 한다.
+②는 두 맥 사이에서 세션을 넘기는 개인 도구(hand-lib)가 있을 때만 켜진다. CMR_HAND_LIB 에 그 파일 경로를
+주면 쓰고, 비어 있거나 파일이 없으면 owner 는 «모름»(None)이고 나머지 검사만 한다.
 hand-lib 가 갖춰야 할 함수: me() → {"label"} · by_label(label) · pid_alive_local(pid) · pid_alive_remote(host, pid).
+
+이 파일은 cmux-mobile-remote 와 fold-claude-history 가 **똑같이** 나눠 쓴다(scripts/check-shared.sh 가 검사).
 """
 import glob
 import importlib.util
@@ -25,17 +27,19 @@ import urllib.request
 
 CLAUDE_DIR = os.path.expanduser(os.environ.get("CMR_CLAUDE_DIR", "~/.claude"))
 PROJECTS = os.path.join(CLAUDE_DIR, "projects")
-HAND_LIB = os.path.expanduser(os.environ.get("CMR_HAND_LIB", os.path.join(CLAUDE_DIR, "scripts", "hand-lib.py")))
+HAND_LIB = os.path.expanduser(os.environ.get("CMR_HAND_LIB", ""))   # 선택 — 비우면 owner 판정을 건너뛴다
 NAMES_FILE = os.path.join(CLAUDE_DIR, os.environ.get("CMR_NAMES_FILE", "session-names.json"))
 _SID = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 CWD_SCAN_LINES = 400                 # cwd 는 첫 몇 줄 안에 나온다 — 거대한 줄을 끝까지 읽지 않게 줄 수·줄 길이 상한
 CWD_LINE_MAX = 1 << 20
 
-# 상대 맥 에이전트 — 앱의 MACHINES 와 같은 주소(tailnet 안). 코드에 박지 않고 환경변수로 받는다.
-#   CMR_PEER_URL=https://상대-맥-주소:8797   CMR_PEER_NAME=홈맥
-# 비우면 상대 맥 검사(④)를 건너뛴다(맥 한 대로 쓸 때).
+# 상대 맥 에이전트 주소는 코드에 박지 않는다. 두 가지로 받는다(환경변수가 이긴다).
+#   · 환경변수 CMR_PEER_URL=https://상대-맥-주소:8797 · CMR_PEER_NAME=홈맥
+#   · PEERS = {이 맥의 이름: (상대 표시 이름, 상대 URL)} — 기록 앱 server.py 가 config.json 의 "peers" 로 채운다
+# 둘 다 비면 상대 맥 검사(④)를 건너뛴다(맥 한 대로 쓸 때).
+PEERS = {}
 PEER_URL = os.environ.get("CMR_PEER_URL", "").rstrip("/")
-PEER_NAME = os.environ.get("CMR_PEER_NAME", "다른 맥")
+PEER_NAME = os.environ.get("CMR_PEER_NAME", "")
 PEER_TIMEOUT = 5
 
 _hand = None
@@ -43,7 +47,9 @@ _hand = None
 
 def peer_live(machine, sid):
     """상대 맥 cmux 에 이 세션 탭이 있나 → (상대 이름, True·False·None=물어볼 수 없음)."""
-    name, url = PEER_NAME, PEER_URL
+    name, url = PEERS.get(machine, (None, None))
+    url = (PEER_URL or url or "").rstrip("/")
+    name = PEER_NAME or name or "다른 맥"
     if not url:
         return None, None
     try:
@@ -81,7 +87,7 @@ def session_names():
 def hand():
     """hand-lib 모듈(없으면 None — 그땐 owner 를 «모름»으로 둔다)."""
     global _hand
-    if _hand is None and os.path.exists(HAND_LIB):
+    if _hand is None and HAND_LIB and os.path.exists(HAND_LIB):
         spec = importlib.util.spec_from_file_location("hand_lib", HAND_LIB)
         if spec is None or spec.loader is None:
             return None

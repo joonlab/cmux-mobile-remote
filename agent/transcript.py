@@ -5,7 +5,7 @@
 
 실측(2026-09-25, 이 세션 파일): assistant 는 **블록 하나가 한 줄**이다(text · tool_use · thinking
 이 각각 다른 줄). tool_result 는 type=user 줄의 content 리스트에 실려 온다. 사람이 친 프롬프트는
-content 가 문자열이고 promptSource 가 붙는다(관제실 nav 와 같은 판정).
+content 가 문자열이고 promptSource 가 붙는다(cmux 대시보드와 같은 판정).
 
 파일이 수 MB 라 통째로 읽지 않는다. **뒤에서부터** 청크로 읽어 항목을 limit 개 모으고,
 더 옛날로 갈 때 쓸 커서(바이트 오프셋)를 돌려준다.
@@ -17,7 +17,7 @@ import time
 import unicodedata
 from datetime import datetime
 
-from dash import nav
+import textclean as nav  # 원래는 cmux 대시보드의 nav — 필요한 정규식만 옮겼다
 
 CHUNK = 256 * 1024
 MAX_TEXT = 20_000          # 한 항목의 본문 상한 — 거대한 붙여넣기 하나가 화면을 막지 않게
@@ -74,7 +74,7 @@ def _dkey(text):
     return re.sub(r"\s+", "", unicodedata.normalize("NFC", text or ""))[:200]
 
 
-# 실측(2026-09-25): 4.0GB 세션(ac89d94b)의 끝 50MB 에 줄이 53개뿐이었다 — 한 줄이 평균 1MB, 대부분 `progress`.
+# 실측(2026-09-25): 4.0GB 세션 하나의 끝 50MB 에 줄이 53개뿐이었다 — 한 줄이 평균 1MB, 대부분 `progress`.
 # 40개를 모으려고 수백 MB 를 거슬러 올라가며 거대한 줄을 통째로 모으고 json.loads 하다가 pm2 메모리 상한(512M)에
 # 걸려 에이전트가 재시작됐다. 그래서 ① 한 줄이 LINE_CAP 을 넘으면 모으지 않는다(머리만 본다)
 # ② 한 페이지가 훑는 **시간**을 SCAN_SEC 로 자른다(못 채우면 거기까지 + 이어서 읽을 커서).
@@ -200,7 +200,7 @@ def _clip(t):
 
 def clean_user_text(txt):
     """사람 발화에서 주입된 꼬리(system-reminder·훅 출력·스킬 라우터)만 떼고 **본문은 전부** 남긴다.
-    관제실 nav.clean_prompt 는 미리보기용이라 180자로 자르고 공백을 뭉갠다 — 여기선 쓰지 않는다."""
+    대시보드 nav.clean_prompt 는 미리보기용이라 180자로 자르고 공백을 뭉갠다 — 여기선 쓰지 않는다."""
     t = nav._SYSREM.sub("", txt or "")
     t = nav._HOOK_TAIL.sub("", t)
     t = nav._LINE_NOISE.sub("", t)
