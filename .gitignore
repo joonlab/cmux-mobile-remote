@@ -9,6 +9,8 @@ agent/data/
 agent/.env
 *.log
 *.jsonl
+# 손으로 만든 가상 세션 표본만 예외(실제 기록은 올리지 않는다)
+!fixtures/shared/**/*.jsonl
 runs/
 _data/
 
