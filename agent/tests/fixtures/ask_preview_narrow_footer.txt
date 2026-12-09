@@ -1,0 +1,40 @@
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☐ 폴더 신청  ☐ notes-sync  ✔ Submit  →
+
+│ 고친 공유 폴더 신청서를 이 값으로 제출할까요? (#team-requests 채널에 제 이름으로, 폴더 이름은 승인 뒤 변경 불가)
+
+❯ 1. 이 값으로 제출 (추천)        ┌─────────────────────────────────────────────────────────────┐
+  2. 값 고친 뒤 제출              │ Title      Shared notes folder  (notes.example.com)         │
+  3. 오늘은 보류                  │ Purpose (210자)                                             │
+                                  │   One shared folder for meeting notes that apps, bots       │
+                                  │   and scripts read. Each team keeps its own subfolder       │
+                                  │   and permission; one small service handles sign-in,        │
+                                  │   per-folder keys, size limits and a change log             │
+                                  │   (names only). Starts by merging two old folders;          │
+                                  │   new teams are added as subfolders.                        │
+                                  │ Target     Team members and script authors                  │
+                                  │ Users      30                                               │
+                                  │ Core       Read or write a note (one of the subfolders)     │
+                                  │            from an app, bot or script                       │
+                                  │ Cadence    Continuous                                       │
+                                  │ Impact     Today every new folder needs its own request,    │
+                                  │   key, limits and change log (2 so far, more coming).       │
+                                  │   After: one folder, one key/limit/log layer and one        │
+                                  │   spec; a new team = one subfolder + one path.              │
+                                  │   The two old folders are removed after the move            │
+                                  │ Connected  Varies per folder. First: a calendar export      │
+                                  │            (read only)                                      │
+                                  │ Infra      Other: one small container; search needs         │
+                                  │            some RAM (about 1 CPU / 1 GB today)              │
+                                  │ Data       Internal                                         │
+                                  │ Access     Internal only (VPN)                              │
+                                  │ Lifecycle  Production · demo · Medium                       │
+                                  └─────────────────────────────────────────────────────────────┘
+
+                                  Notes: press n to add notes
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Chat about this
+
+Enter to select · ↑/↓ to navigate · n to add notes · Tab to switch questions ·
+Esc to cancel

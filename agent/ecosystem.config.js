@@ -13,7 +13,9 @@ module.exports = {
     interpreter: 'none',
     autorestart: true,
     // 백스톱이지 정상 피크를 조이는 장치가 아니다(관제실 150M 사고 참조) — 넉넉히.
-    max_memory_restart: '512M',
+    // 실측: 탭 181개에서 큰 대화 기록을 읽는 순간 350MB 까지 튄다(평소 230MB). 512M 이면 pm2 가 수시로 재시작했다.
+    //       새는 게 아니라 순간 피크라 넉넉히 올린다(무응답은 ops/cmux-hang-watch.py 가 잡는다).
+    max_memory_restart: '1536M',
     env: {
       PYTHONUNBUFFERED: '1',
       CMR_MACHINE: process.env.CMR_MACHINE || 'laptop',
@@ -25,5 +27,17 @@ module.exports = {
     },
     out_file: path.join(DIR, 'data/pm2-out.log'),
     error_file: path.join(DIR, 'data/pm2-err.log'),
+  }, {
+    // P4 dev 서버 미리보기 프록시 — tailnet 노출은 `tailscale serve --bg --https=8795 http://127.0.0.1:7795`
+    name: 'cmux-mobile-preview',
+    cwd: DIR,
+    script: path.join(DIR, '.venv/bin/python'),
+    args: `-m uvicorn preview:app --app-dir ${DIR} --host 127.0.0.1 --port 7795 --ws websockets`,
+    interpreter: 'none',
+    autorestart: true,
+    max_memory_restart: '256M',
+    env: { PYTHONUNBUFFERED: '1' },
+    out_file: path.join(DIR, 'data/preview-out.log'),
+    error_file: path.join(DIR, 'data/preview-err.log'),
   }],
 };

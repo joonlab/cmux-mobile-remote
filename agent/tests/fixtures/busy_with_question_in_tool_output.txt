@@ -1,0 +1,35 @@
+  TAIL=14; $P "$R/scripts/demo_capture.py" ans 1차 1 | tail -13)
+  ⎿  ❯ 1. With an agent
+          AI reads sources and drafts in the team template
+       2. With an assistant
+          I paste the list into chat and ask for a summary
+       3. Agentically
+          Runs on its own
+       4. Without AI
+          I write it
+       5. Type something.
+     ──────────────────────────────────────────────────────────────────────────────────────────────
+     ──────
+       6. Chat about this
+
+     Enter to select · Tab/Arrow keys to navigate · Esc to cancel
+  ⎿  (timeout 10m)
+
+⏺ Bash(R="/Users/demo.user/Desktop/projects/demo/interview_capture/_run
+  /part-1"; P=/Users/demo.user/.pyenv/versions/3.12.10/bin/python3; export IVLANG=en IVROWS=80
+  TAIL=14; $P "$R/scripts/demo_capture.py" ans 1차 5 "With an agent (team template skill)" |
+  tail -13)
+     (ctrl+b to run in background)
+
+· Hatching… (10m 1s · ↓ 22.6k tokens)
+  ⎿  Tip: Use /btw to ask a quick side question without interrupting Claude's current work
+                                                                                    204402 tokens
+───────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+───────────────────────────────────────────────────────────────────────────────────────────────────
+  [Opus 5.5] 📁demo.user 🏠demo ██░░░░░░░░ 20% (204.4k) | 💰 $3.834
+  📆 ▓▓░░░ 43%→11/20 6am │ 📖 Fable ░░░░░ 0%
+  📅 11/18 10:00 팀 회의 · 11/16 종일 데모 영상 편집
+  🏢 11/16(월) 10:00 전체 회의
+  💵 $1=₩1,336 · 100¥=₩836
+  ⏵⏵ bypass permissions on (shift+tab to cycle)
