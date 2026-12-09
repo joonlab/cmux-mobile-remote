@@ -1,6 +1,6 @@
 # cmux 모바일 관제실 (cmux-mobile-remote)
 
-폰에서 두 맥의 cmux(Claude Code 세션 수십 개가 도는 터미널)를 보고, 권한 요청·질문에 답하고, 메시지를 보내는 안드로이드 앱과 맥 에이전트입니다.
+폰에서 여러 맥의 cmux(Claude Code 세션 수십 개가 도는 터미널)를 보고, 권한 요청·질문에 답하고, 메시지를 보내는 안드로이드 앱과 맥 에이전트입니다. 같은 기능의 iOS(iPhone·iPad) 판 소스도 `ios/Remote` 에 있습니다.
 
 > **English** — A native Android app plus a small per-Mac FastAPI agent that lets me watch and drive every Claude Code session running in cmux on two Macs from a Galaxy Z Fold8.
 > It lists all claude tabs by state (waiting on me, running, background agents, idle), shows the transcript as a chat and the raw screen, and answers permission prompts and AskUserQuestion from the phone with a re-read-the-screen-every-key loop.
@@ -62,7 +62,13 @@
 - **스니펫** — Raycast 스니펫 내보내기 파일을 에이전트에 두면 폰 입력칸에서 키워드(`;cc` 등)가 자동으로 펼쳐집니다.
 - **맥 화면 따라가기** — 켜 두면 폰에서 탭을 누를 때 그 맥의 cmux 가 해당 탭으로 넘어갑니다. 데스크톱에서 일하면서 폰을 리모컨처럼 쓸 때 씁니다.
 - **이어가기** — 세션 id 로 `claude --resume` 을 새 워크스페이스에서 띄웁니다. 이 맥·상대 맥에서 이미 돌고 있으면 막습니다. 기록 앱([fold-claude-history](https://github.com/joonlab/fold-claude-history))과 딥링크(`cmuxremote://`, `cchistory://`)로 이어집니다.
-- **폴드 화면** — 펼치면 목록|대화 두 칸, 가운데 레일을 끌어 폭 조절·접기, 핀치로 글자 크기, 질문 시트 접기, 테마 3단(자동·라이트·다크).
+- **폴드 화면** — 펼치면 목록|대화 두 칸, 가운데 바를 끌어 폭 조절·접기, 오른쪽 끝까지 끌면 목록 전체 화면(창별 보드), 핀치로 글자 크기, 질문 시트 접기, 테마 3단(자동·라이트·다크).
+- **알림** — 앱이 포그라운드 서비스로 에이전트의 상태 전이 피드(`/events`, 롱폴)를 받아, 권한·질문 대기와 작업 끝남을 알림으로 띄웁니다. 권한 알림에는 선택지 버튼이 붙어 알림에서 바로 답합니다(누르기 직전 화면 지문을 다시 확인합니다).
+- **컨텍스트 링·계정 사용량** — 탭 카드에 컨텍스트 사용률 링, 목록 머리에 계정별 5시간·7일 사용량을 보입니다. 원천은 Claude Code 상태줄 입력을 파일로 남기는 `agent/statusline-sidecar.sh` 이고, 없으면 대화 기록으로 추정합니다.
+- **파일 올리기·받아쓰기** — 입력칸의 📎 로 사진·파일을 맥에 올리면 맥 경로가 입력칸에 들어갑니다(보내지는 않습니다). 🎤 받아쓰기도 입력칸에만 넣습니다.
+- **작업 확인** — 세션 작업 폴더의 git 변경·diff·파일 트리·파일 내용을 폰에서 읽습니다(읽기 전용, 홈 폴더 전체·비밀 파일은 막습니다). 맥에서 도는 dev 서버(vite 등)를 폰 WebView 로 여는 미리보기 프록시도 있습니다.
+- **검색·맥 고르기** — 웹 대시보드와 같은 낱말 AND 검색으로 탭 정보와 그 세션에서 사람이 한 말 전부를 찾고, 보이는 맥을 고릅니다.
+- **질문 보드** — 질문을 웹 보드로 돌리는 훅(ask-board)을 쓰는 경우, 그 보드를 폰 WebView 로 열어 답합니다. 훅이 없으면 이 기능은 보이지 않습니다.
 
 ## 구조
 
@@ -99,8 +105,15 @@ flowchart LR
 | `agent/screenlog.py` | 화면 적립(프레임 겹침으로 밀려난 줄 수 계산, 탭당 4MB 상한) |
 | `agent/tree.py` | 창 › 워크스페이스 › 탭 트리 |
 | `agent/resume.py` | 이어가기 판정(이 맥·상대 맥에 살아 있나, 작업 폴더가 있나) |
+| `agent/events.py` | 상태 전이 피드(알림용 롱폴) |
+| `agent/usage.py` | 컨텍스트 링·계정 사용량(상태줄 사이드카, 없으면 대화 기록으로 추정) |
+| `agent/uploads.py` | 폰 → 맥 파일 올리기(이름 정리·크기 상한·스트리밍 저장) |
+| `agent/worktree.py` | 작업 확인 — git 변경·파일 보기, 울타리·비밀 파일 규칙 |
+| `agent/preview.py` | dev 서버 미리보기 프록시(별도 프로세스, 127.0.0.1:7795) |
+| `ops/cmux-hang-watch.py` | 무응답 감시 — 30초 무응답 2회면 스택을 남기고 pm2 재시작 |
 | `android/core` | 연결·JSON·테마·글자 크기·분할 레일·아이콘·Pretendard |
 | `android/app` | 관제실 앱 화면 |
+| `ios/Remote` | 같은 앱의 iOS 판(SwiftUI). 빌드·구조는 [ios/Remote/README.md](ios/Remote/README.md) |
 
 ## 준비물
 
@@ -121,7 +134,8 @@ git clone https://github.com/joonlab/cmux-mobile-remote
 cd cmux-mobile-remote
 
 # 관제실 모듈(웹 대시보드 저장소)을 vendor/cmux-dash 에 받는다.
-# 제가 확인한 커밋은 fix/restore-gates-and-question-status 브랜치의 cb64880 입니다.
+# 제가 확인한 커밋은 fix/restore-gates-and-question-status 브랜치의 599c0fc 입니다
+# (Claude Code 2.1.339 의 새 질문·권한 화면을 읽으려면 이 커밋 이후가 필요합니다).
 git clone -b fix/restore-gates-and-question-status \
   https://github.com/joonlab/cmux-state-dashboard vendor/cmux-dash
 
@@ -137,7 +151,15 @@ pm2 start agent/ecosystem.config.js --update-env
 # tailnet 에만 HTTPS 로 내보낸다(카페 와이파이 같은 LAN 에는 안 열린다)
 tailscale serve --bg --https=8797 http://127.0.0.1:7797
 curl -s http://127.0.0.1:7797/api/v1/health
+
+# 선택: dev 서버 미리보기(ecosystem.config.js 의 cmux-mobile-preview 가 127.0.0.1:7795 에 뜬다)
+tailscale serve --bg --https=8795 http://127.0.0.1:7795
+
+# 선택: 무응답 감시를 5분마다(launchd·cron 아무거나)
+python3 ops/cmux-hang-watch.py -v
 ```
+
+컨텍스트 링·계정 사용량을 보려면 Claude Code 상태줄 스크립트 앞부분에서 `agent/statusline-sidecar.sh` 를 부릅니다(스크립트 머리말에 예시). 부르지 않으면 링은 대화 기록으로 추정한 값만 보이고 계정 사용량은 비어 있습니다.
 
 cmux 소켓 비밀번호는 관제실 모듈이 cmux 설정 파일에서 읽습니다. 코드나 환경변수에 적지 않습니다.
 
@@ -166,6 +188,8 @@ cd android && ./dev.sh run      # 빌드 → adb 설치 → 실행 (./dev.sh bui
 | `CMR_CLAUDE_DIR` | `~/.claude` | Claude Code 설정 폴더 |
 | `CMR_HAND_LIB` | `$CMR_CLAUDE_DIR/scripts/hand-lib.py` | 선택. 두 맥 사이 세션 소유 확인용 개인 도구 경로. 파일이 없으면 그 검사만 건너뜁니다(`agent/resume.py` 머리말 참고) |
 | `CMR_NAMES_FILE` | `session-names.json` | 선택. `CMR_CLAUDE_DIR` 안의 세션 이름표 파일 |
+| `CMR_UPLOAD_DIR` | `~/Downloads/cmux-mobile` | 폰에서 올린 파일을 둘 폴더 |
+| `CMR_STATUSLINE_DIR` | `~/Library/Caches/cmr-statusline` | 상태줄 사이드카 폴더(`agent/statusline-sidecar.sh` 와 같게) |
 
 스니펫: Raycast 에서 «Export Snippets» 한 JSON 을 `agent/data/snippets.json` 에 두면 됩니다. 비밀값이 든 스니펫이 있으면 그대로 폰에 실리니, 싣기 싫은 건 파일에서 빼 두세요.
 
@@ -178,16 +202,19 @@ cd android && ./dev.sh run      # 빌드 → adb 설치 → 실행 (./dev.sh bui
 - **표적은 UUID 로만.** 빈 surface 는 거부합니다(비어 있으면 cmux 가 호출자 자신의 탭으로 보내기 때문). 대상은 지금 살아 있는 claude 탭이나 트리에 있는 터미널 탭이어야 하고, 브라우저 탭은 안 됩니다.
 - **모든 쓰기는 `agent/data/audit.jsonl` 에 남깁니다**(보낸 글은 앞 80자 미리보기와 해시).
 - `ctrl+c` 는 셸 탭에만 보낼 수 있습니다(claude 탭에서 두 번이면 종료되므로).
+- **파일 올리기도 쓰기입니다.** 보내기가 닫힌 맥(`CMR_SEND=off`)에는 올릴 수 없습니다. 이름은 마지막 조각만 쓰고(폴더 밖으로 못 나갑니다) 크기 상한은 500MB, 실행 권한은 주지 않습니다.
+- **작업 확인은 읽기 전용입니다.** 세션 작업 폴더가 홈 폴더 자체면 거절하고, `.env`·키 파일 같은 비밀 파일은 열지 않습니다.
+- **미리보기 프록시(:8795)에도 인증이 없습니다.** 이 맥에서 지금 열려 있고 내 사용자 소유인 포트만 중계하지만, tailnet 안의 기기는 그 dev 서버를 볼 수 있습니다. 필요 없으면 띄우지 마세요.
 
 ## 알려진 한계
 
-- 막힌 탭이 생겼을 때 폰 푸시 알림은 아직 없습니다. 앱을 열어야 보입니다.
+- 알림은 원격 푸시가 아니라 앱의 포그라운드 서비스가 에이전트에 붙어 받는 방식입니다. iOS 판은 앱이 떠 있을 때와 백그라운드 새로고침 때만 확인합니다.
 - 권한 요청 시트의 폰 화면은 실제 권한 대기 탭에서 끝까지 확인하지 못했습니다. 권한 답하기 API 는 테스트 세션에서, 질문 답하기는 테스트 세션과 실사용에서 확인했습니다.
-- 화면 파서는 Claude Code 2.1.28x 의 화면 모양에 맞춰져 있습니다. TUI 문구나 배치가 바뀌면 깨질 수 있습니다(파서 회귀 테스트가 그 대비입니다).
+- 화면 파서는 Claude Code 2.1.28x~2.1.339 의 화면 모양에 맞춰져 있습니다. TUI 문구나 배치가 바뀌면 깨질 수 있습니다(파서 회귀 테스트가 그 대비입니다).
 - 화면 적립은 에이전트가 화면을 주기적으로 읽는 방식이라, 한 번에 많이 밀려나면 사이가 빕니다. 그 자리는 표시해서 드러냅니다.
 - 상태 판정은 cmux-state-dashboard 에 의존합니다. 그쪽을 함께 받아야 동작하고, 그쪽 브랜치가 바뀌면 동작도 바뀝니다.
 - 폴드8 외의 폰, 한 대짜리 구성은 제가 직접 써 보지 않았습니다.
-- 저장소에 테스트는 에이전트(파이썬) 쪽만 있습니다. 앱은 폰에서 손으로 확인했습니다.
+- 저장소에 테스트는 에이전트(파이썬) 쪽만 있습니다. 앱은 폰에서 손으로 확인했습니다. iOS 판은 시뮬레이터 빌드까지만 이 저장소에서 확인했습니다.
 
 ## 만든 과정
 
@@ -206,7 +233,7 @@ Claude Code 와 함께 약 사흘 동안 만들었습니다. 첫날 저녁에 �
 
 ```bash
 agent/.venv/bin/pip install pytest
-agent/.venv/bin/python -m pytest agent/tests          # test_transcript 는 vendor/cmux-dash 가 있어야 돈다
+agent/.venv/bin/python -m pytest agent/tests          # vendor/cmux-dash 가 있어야 돈다(상태 판정·대화 읽기 테스트가 그쪽 모듈을 쓴다)
 ```
 
 테스트용 화면 표본(`agent/tests/fixtures/`)은 실제 테스트 세션에서 뜬 화면 모양을 유지하되, 경로와 문구는 가상의 것으로 바꿨습니다.
