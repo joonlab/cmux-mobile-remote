@@ -70,15 +70,35 @@ sealed class TreeAction {
  *   .bgroup 그룹 = 왼쪽 3px 그룹 색 + 아이콘·이름
  *   .bws   워크스페이스에 탭이 여럿이면 점선 상자로 묶고, 하나면 카드만
  *   .bcard 카드 = 왼쪽 3px 워크스페이스 색 + 상태 물듦 + tab:N 태그
- * 순서는 cmux 배치 그대로. 그룹 앵커(그룹 머리 워크스페이스)는 claude 탭이 없으면 그리지 않는다.
+ * 순서는 웹 대시보드(:7788 창별 보드, static/nav.js boardHtml·groupedBody)와 같다(작업 중·방금 끝난 것이 위·왼쪽):
+ *   창   = 그 창에서 가장 급한 상태 → 그 상태 안의 최근 활동 → 배치순
+ *   묶음 = 고정 그룹 먼저 → 가장 급한 상태 → 최근 활동 → 배치순 (그룹은 창 안에서 흩어진 멤버도 한 묶음)
+ *   워크스페이스·탭도 같은 규칙. 그룹 앵커(그룹 머리 워크스페이스)는 claude 탭이 없으면 그리지 않는다.
  */
+// nav.js URGENT 와 같은 표 — 서버에 상태를 더하면 둘 다 고친다
+private val URGENT = mapOf("permission" to 0, "question" to 0, "running" to 1, "workflow" to 2, "background" to 3)
+internal fun urgency(status: String?) = URGENT[status] ?: 9
+
+/** (가장 급한 층, 그 층 안의 최근 활동) — 작을수록·클수록 앞. */
+private fun rank(tabs: List<TreeTab>): Pair<Int, Double> {
+    val u = tabs.minOfOrNull { urgency(it.status) } ?: 9
+    return u to (tabs.filter { urgency(it.status) == u }.maxOfOrNull { it.lastActivity ?: 0.0 } ?: 0.0)
+}
+
+private fun <T> List<T>.byRank(tabsOf: (T) -> List<TreeTab>): List<T> =
+    withIndex().sortedWith(compareBy<IndexedValue<T>> { rank(tabsOf(it.value)).first }
+        .thenByDescending { rank(tabsOf(it.value)).second }.thenBy { it.index }).map { it.value }
+
+/** 창 순서(여러 맥을 섞어도 같은 규칙). */
+internal fun <T> sortWindows(wins: List<T>, winOf: (T) -> Win): List<T> =
+    wins.byRank { winOf(it).workspaces.flatMap { ws -> ws.tabs } }
 fun LazyListScope.windowBoard(m: Machine, tree: TreeState?, st: MachineState?, sel: Sel?, act: (TreeAction) -> Unit) {
     item(key = "th-${m.key}") { MachineHeader(m, st, 0) {} }
     if (tree == null) {
         item { Text("창 목록을 불러오는 중…", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(16.dp)) }
         return
     }
-    tree.windows.forEach { w -> item(key = "w-${m.key}-${w.id}") { WinPanel(m, w, sel, act) } }
+    sortWindows(tree.windows) { it }.forEach { w -> item(key = "w-${m.key}-${w.id}") { WinPanel(m, w, sel, act) } }
 }
 
 private val HEAD_ORDER = listOf("permission", "question", "running", "background", "waiting", "idle")
@@ -113,12 +133,15 @@ internal fun WinPanel(m: Machine, w: Win, sel: Sel?, act: (TreeAction) -> Unit) 
         }
         Box(Modifier.fillMaxWidth().size(1.dp).background(C.border))
         Spacer(Modifier.size(8.dp))
-        // 이어진 같은 그룹을 한 묶음으로
-        val runs = mutableListOf<Pair<Grp?, MutableList<Ws>>>()
+        // 같은 그룹은 한 묶음(배치상 떨어져 있어도), 그룹 밖은 워크스페이스 하나가 한 묶음 — nav.js groupedBody 와 같다
+        val byKey = LinkedHashMap<String, Pair<Grp?, MutableList<Ws>>>()
         w.workspaces.forEach { ws ->
             val g = w.groups.firstOrNull { it.id == ws.groupId }
-            if (runs.isNotEmpty() && runs.last().first?.id == g?.id) runs.last().second.add(ws) else runs.add(g to mutableListOf(ws))
+            byKey.getOrPut(g?.id ?: "ws:${ws.id}") { g to mutableListOf() }.second.add(ws)
         }
+        val runs = byKey.values.toList().byRank { (_, l) -> l.flatMap { it.tabs } }
+            .sortedByDescending { (g, _) -> g?.pinned == true }          // 안정 정렬 — 고정 그룹만 위로, 나머지 순서 유지
+            .map { (g, l) -> g to l.byRank { it.tabs }.map { ws -> ws.copy(tabs = ws.tabs.byRank { t -> listOf(t) }) } }
         runs.forEach { (g, list) ->
             val shown = list.filter { !(it.isAnchor && it.tabs.none { t -> t.isClaude }) }
             if (g == null) {

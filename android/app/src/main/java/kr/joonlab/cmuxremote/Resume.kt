@@ -77,6 +77,7 @@ object Links {
 fun machineOfHand(host: String?): Machine? = when (host) {
     "laptop" -> MACHINES.firstOrNull { it.key == "laptop" }
     "homemac", "home" -> MACHINES.firstOrNull { it.key == "home" }
+    "work" -> MACHINES.firstOrNull { it.key == "work" }
     else -> null
 }
 
