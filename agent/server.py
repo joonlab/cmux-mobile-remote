@@ -130,7 +130,8 @@ def messages(surface_id: str, before: int | None = None,
 # ─────────────────────────── 쓰기 ───────────────────────────
 #
 # 이 앱은 **남의 터미널에 글을 쓰는 도구**다. 그래서 쓰기는 세 겹으로 막는다.
-#   ① CMR_SEND 모드 — off(기본) / allowlist(CMR_SEND_ALLOW 의 surface UUID + **이 프로세스가 만든 워크스페이스**만) / on
+#   ① CMR_SEND 모드 — off(기본) / allowlist(CMR_SEND_ALLOW 의 surface UUID + **이 프로세스가 만든 워크스페이스**만,
+#      새 워크스페이스·이어가기는 CMR_SEND_SPAWN=on 또는 목록에 있는 세션만) / on
 #   ② 표적은 «지금 살아 있는 claude 탭» 또는 «라이브 트리의 터미널 탭(셸)» 이어야 한다. 브라우저 탭은 안 된다
 #   ③ 모든 쓰기를 data/audit.jsonl 에 남긴다
 #
@@ -153,8 +154,15 @@ from pydantic import BaseModel  # noqa: E402
 
 from dash import DATA_DIR  # noqa: E402
 
-SEND_MODE = os.environ.get("CMR_SEND", "off")
+SEND_MODE = (os.environ.get("CMR_SEND") or "off").strip().lower()
+if SEND_MODE not in ("off", "allowlist", "on"):
+    # 오타(«allowList»·«yes» 등)를 «on» 으로 읽으면 전부 열린다 → 모르는 값은 off 로 닫는다.
+    print(f"CMR_SEND={SEND_MODE!r} 은 모르는 값이라 off 로 둡니다(off·allowlist·on)", file=sys.stderr)
+    SEND_MODE = "off"
 SEND_ALLOW = {s.strip().upper() for s in os.environ.get("CMR_SEND_ALLOW", "").split(",") if s.strip()}
+# allowlist 모드에서 새 워크스페이스·이어가기(새 셸을 띄우는 일)를 허용할지. 기본 off.
+# 새 셸은 그 자체로 아무 명령이나 돌릴 수 있는 표적이라, 허용 목록의 «좁은 범위»를 넘어선다.
+SEND_SPAWN = (os.environ.get("CMR_SEND_SPAWN") or "off").strip().lower() == "on"
 _UUID = re.compile(r"^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$")
 # 폰에서 누를 수 있는 키. ctrl+c 는 두 번이면 claude 가 종료되므로 **셸 탭에만** 허용한다.
 KEYS = {"escape", "enter", "shift+tab", "up", "down", "left", "right", "tab", "backspace"}
@@ -173,6 +181,18 @@ def _audit(**kw):
 def _send_open():
     if SEND_MODE == "off":
         raise HTTPException(403, "보내기가 꺼져 있습니다(CMR_SEND=off)")
+
+
+def _spawn_open(session_id=None):
+    """새 셸을 띄우는 쓰기(새 워크스페이스·이어가기)의 문.
+    allowlist 모드에서는 CMR_SEND_SPAWN=on 이거나, 이어가기라면 그 세션 UUID 가 CMR_SEND_ALLOW 에 있을 때만 연다."""
+    _send_open()
+    if SEND_MODE != "allowlist" or SEND_SPAWN:
+        return
+    if session_id and session_id.strip().upper() in SEND_ALLOW:
+        return
+    raise HTTPException(403, "allowlist 모드에서는 새 워크스페이스·이어가기가 막혀 있습니다"
+                             "(CMR_SEND_SPAWN=on 으로 열거나, 이어갈 세션 UUID 를 CMR_SEND_ALLOW 에 넣으세요)")
 
 
 def _write_target(surface_id):
@@ -629,7 +649,7 @@ class NewWorkspace(BaseModel):
 
 @app.post(API + "/workspaces")
 def new_workspace(body: NewWorkspace):
-    _send_open()
+    _spawn_open()
     name = (body.name or "").strip()
     if not name:
         raise HTTPException(400, "이름이 필요합니다")
@@ -882,7 +902,9 @@ class ResumeBody(BaseModel):
 
 @app.post(API + "/history/sessions/{sid}/resume")
 def resume(sid: str, body: ResumeBody):
-    _send_open()
+    _spawn_open(sid)
+    if SEND_MODE == "allowlist" and body.skipPermissions:
+        raise HTTPException(403, "allowlist 모드에서는 권한 확인을 건너뛰는 이어가기(skipPermissions)를 열 수 없습니다")
     st = _resume_state(sid)
     sid = st["sessionId"]
     if st["action"] == "open":

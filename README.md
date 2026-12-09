@@ -180,8 +180,9 @@ cd android && ./dev.sh run      # 빌드 → adb 설치 → 실행 (./dev.sh bui
 | 변수 | 기본값 | 뜻 |
 |---|---|---|
 | `CMR_MACHINE` | 호스트 이름 | 이 맥의 key. 앱 `cmr.machines` 의 key 와 맞춘다(`laptop`·`home`) |
-| `CMR_SEND` | `off` | `off` 읽기 전용 · `allowlist` 허용 목록과 에이전트가 만든 워크스페이스만 · `on` 전부 |
-| `CMR_SEND_ALLOW` | 비어 있음 | allowlist 모드에서 쓰기를 허용할 surface UUID(쉼표) |
+| `CMR_SEND` | `off` | `off` 읽기 전용 · `allowlist` 허용 목록과 에이전트가 만든 워크스페이스만 · `on` 전부. 다른 값은 `off` 로 본다 |
+| `CMR_SEND_ALLOW` | 비어 있음 | allowlist 모드에서 쓰기를 허용할 surface UUID(쉼표). 이어가기를 허용할 세션 UUID 도 여기에 적는다 |
+| `CMR_SEND_SPAWN` | `off` | allowlist 모드에서 새 워크스페이스·이어가기를 열지(`on`). 끄면 목록에 적은 세션의 이어가기만 된다 |
 | `CMR_PEER_URL` / `CMR_PEER_NAME` | 비어 있음 / `다른 맥` | 상대 맥 에이전트 주소·이름. 이어가기 전에 «저쪽에서 돌고 있나»를 묻는다 |
 | `CMR_SCREENLOG` | `on` | 화면 적립 켜기/끄기 |
 | `CMR_DATA` | `agent/data` | 감사 로그·화면 적립·스니펫 폴더(git 에 안 올라감) |
