@@ -109,7 +109,10 @@ async def open_port(req: Request):
         listening_ports(ttl=0)                        # 방금 뜬 서버일 수 있다 — 한 번 새로 본다
         if not q.isdigit() or not _allowed(int(q)):
             return HTMLResponse(f"열 수 없는 포트입니다: {html.escape(q)} — 이 맥에서 LISTEN 중인 내 포트만", 403)
-    r = RedirectResponse(req.query_params.get("path") or "/", 302)
+    nxt = req.query_params.get("path") or "/"
+    if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt:
+        nxt = "/"                                     # 다른 사이트로 보내는 열린 리다이렉트가 되지 않게 같은 주소 안 경로만
+    r = RedirectResponse(nxt, 302)
     r.set_cookie(COOKIE, q, path="/", samesite="lax", secure=True, httponly=True)
     # 포트를 바꾸면 앞 앱의 캐시·저장소(서비스 워커 포함)를 비운다 — 같은 주소를 여러 앱이 돌려 쓰기 때문
     r.headers["Clear-Site-Data"] = '"cache", "storage"'
@@ -126,6 +129,11 @@ async def proxy(req: Request):
         return await index(req)
     if port in SELF_PORTS:
         return Response("관제실 자신은 미리보기로 열지 않습니다", 403)
+    if not await asyncio.to_thread(_allowed, port):
+        # 쿠키·x-cmr-port 는 클라이언트가 마음대로 정할 수 있다 → /__cmr/open 을 거치지 않은 요청도 매번 확인한다
+        # (웹소켓 쪽 ws_proxy 와 같은 규칙: 지금 LISTEN 중이고 내 uid 소유인 포트만)
+        return HTMLResponse(f"열 수 없는 포트입니다: {port} — 이 맥에서 LISTEN 중인 내 포트만"
+                            f"<p><a href='/__cmr/'>다른 포트 고르기</a></p>", 403)
     if req.headers.get("service-worker") == "script":
         # 서비스 워커는 이 주소를 쓰는 **모든** 앱의 요청을 가로챈다 — 미리보기에선 등록을 막는다
         return Response("미리보기에서는 서비스 워커를 막습니다", 403)
