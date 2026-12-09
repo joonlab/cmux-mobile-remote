@@ -28,6 +28,12 @@ android/.idea/
 *.aab
 .kotlin/
 
+# ios
+ios/**/build/
+ios/build/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+
 # 기타
 node_modules/
 .DS_Store
