@@ -55,7 +55,7 @@ QA 용 실행 인자(누르지 않고 읽기 화면을 열 때만 쓴다):
 | `snippets.recent` | 최근 쓴 스니펫(칩 줄) | `;cc ;auq ;work` |
 | `watch.shown` · `watch.sig` | 알림 상태(앱이 다시 떠도 같은 알림을 소리 내며 다시 올리지 않게). 앱이 쓰는 값 | — |
 
-토큰은 없다. 안드로이드와 같이 인증은 Tailscale 망만 믿는다(저장소 README «보안»). 주소는 앱 머리의 ⚙ 설정 화면에서 `https://호스트:8797` 꼴로 넣는다. 주소를 비운 맥은 목록에 «주소가 잘못됐습니다»로 보인다. 시뮬레이터에서는 `xcrun simctl spawn <udid> defaults write kr.joonlab.cmuxremote <키> <값>` 으로 넣는다.
+토큰은 없다. 안드로이드와 같이 인증은 Tailscale 망만 믿는다(저장소 README «보안 모델»). 주소는 앱 머리의 ⚙ 설정 화면에서 `https://호스트:8797` 꼴로 넣는다. 주소를 비운 맥은 목록에 «주소가 잘못됐습니다»로 보인다. 시뮬레이터에서는 `xcrun simctl spawn <udid> defaults write kr.joonlab.cmuxremote <키> <값>` 으로 넣는다.
 
 ## 옮긴 기능
 
