@@ -150,3 +150,18 @@ def test_whole_diff_drops_new_secret_kinds():
     assert "+visible" in whole
     with pytest.raises(wt.Fence):
         wt.git_diff(r, "state.db")
+
+
+@pytest.mark.parametrize("rel", [".", "sub"])
+def test_folder_diff_also_drops_secret_hunks(rel):
+    # rel 이 폴더면 git diff -- <폴더> 가 그 아래 비밀 파일 변경까지 내준다 → 전체 diff 와 같이 걸러야 한다
+    r = repo()
+    run = lambda *a: subprocess.run(["git", "-C", r, *a], check=True, capture_output=True)  # noqa: E731
+    open(os.path.join(r, "sub", ".env"), "w").write("A=1\n")
+    run("add", "-f", "sub/.env"); run("commit", "-qm", "sub env")
+    open(os.path.join(r, ".env"), "w").write("KEY=leaked-root\n")
+    open(os.path.join(r, "sub", ".env"), "w").write("A=leaked-sub\n")
+    open(os.path.join(r, "sub", "b.py"), "w").write("x = 2\n")
+    out = wt.git_diff(r, rel)["diff"]
+    assert "leaked-root" not in out and "leaked-sub" not in out
+    assert "+x = 2" in out

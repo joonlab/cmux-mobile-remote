@@ -206,8 +206,8 @@ def git_diff(root, rel=None, staged=False):
             t = read_text(root, rel)
             body = "(바이너리)" if t["binary"] else t["text"]
             out = f"새 파일 {rel}\n" + "".join("+" + ln + "\n" for ln in (body or "").splitlines())
-    if not rel:                                          # 전체 diff 에선 비밀 파일 덩어리를 걷어 낸다
-        out = _drop_secret_hunks(out)
+    # 비밀 파일 덩어리는 늘 걷어 낸다 — rel 이 폴더(«.»·«sub» 등)면 그 아래 비밀 파일 diff 가 함께 오기 때문
+    out = _drop_secret_hunks(out)
     return {"path": rel, "staged": staged, "diff": out[:DIFF_MAX], "truncated": len(out) > DIFF_MAX}
 
 
