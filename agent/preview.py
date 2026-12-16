@@ -6,13 +6,18 @@
 
 중계: HTTP 는 원본 바이트 그대로(압축 포함) 흘려 보내고, Location 의 localhost 주소는 상대경로로 바꾼다.
      웹소켓(HMR)도 양방향으로 잇는다.
-막는 것: 이 맥에서 지금 LISTEN 중이고 **내 uid 소유**인 포트만 연다(lsof). 관제실 자신(7797·7795)은 뺀다.
+막는 것: ① CMR_PREVIEW_PORTS 허용 목록 안의 포트이고 ② 이 맥에서 지금 LISTEN 중이며 **내 uid 소유**인 포트만 연다(lsof).
+     관제실 자신(7797·7795)은 목록에 넣어도 뺀다. 내 uid 소유라도 목록 밖이면 거부한다 — 같은 사용자로 도는
+     데이터베이스·관리 화면·다른 에이전트 포트가 tailnet 으로 새지 않게.
+     CMR_PREVIEW_PORTS 형식: "3000-3999,4173,5173-5199,8000-8099"(쉼표로 나눈 포트·범위). 없으면 이 기본값,
+     빈 문자열이면 아무 포트도 열지 않는다. 읽을 수 없는 조각은 건너뛰고 stderr 에 알린다.
 ⚠️ tailnet 안에서는 인증이 없다 — 관제실 에이전트(:8797)와 같은 신뢰 경계다.
 """
 import asyncio
 import html
 import os
 import subprocess
+import sys
 import time
 
 import httpx
@@ -32,6 +37,32 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
 #     포트를 바꿔도 valley 만). 중계 응답은 캐시를 금지하고, 검증용 헤더도 걷는다.
 NO_CACHE_DROP = {"cache-control", "expires", "etag", "last-modified", "age", "pragma"}
 _PORTS = {"at": 0.0, "val": []}
+DEFAULT_PREVIEW_PORTS = "3000-3999,4173,5173-5199,8000-8099"   # vite·next·astro·django·uvicorn 같은 흔한 dev 포트
+
+
+def parse_ports(spec):
+    """"3000-3999,4173" → [(3000, 3999), (4173, 4173)]. 범위를 벗어나거나 읽을 수 없는 조각은 건너뛴다."""
+    out = []
+    for raw in (spec or "").split(","):
+        tok = raw.strip()
+        if not tok:
+            continue
+        lo, sep, hi = tok.partition("-")
+        lo, hi = lo.strip(), (hi.strip() if sep else lo.strip())
+        if not (lo.isdigit() and hi.isdigit()) or not (1 <= int(lo) <= int(hi) <= 65535):
+            print(f"CMR_PREVIEW_PORTS 의 {tok!r} 는 읽을 수 없어 건너뜁니다(예: 5173 또는 3000-3999)", file=sys.stderr)
+            continue
+        out.append((int(lo), int(hi)))
+    return out
+
+
+_env_ports = os.environ.get("CMR_PREVIEW_PORTS")
+PREVIEW_PORTS = parse_ports(DEFAULT_PREVIEW_PORTS if _env_ports is None else _env_ports)
+
+
+def in_allowlist(port):
+    """CMR_PREVIEW_PORTS 안이고 관제실 자신이 아닌 포트인가(LISTEN 여부는 따로 본다)."""
+    return port not in SELF_PORTS and any(lo <= port <= hi for lo, hi in PREVIEW_PORTS)
 
 
 def listening_ports(ttl=5.0):
@@ -84,8 +115,14 @@ def listening_ports(ttl=5.0):
     return val
 
 
+def preview_ports(ttl=5.0):
+    """미리보기로 열 수 있는 포트만 — 내 uid 의 LISTEN 포트 중 허용 목록 안의 것."""
+    return [p for p in listening_ports(ttl) if in_allowlist(p["port"])]
+
+
 def _allowed(port):
-    return port not in SELF_PORTS and any(p["port"] == port for p in listening_ports())
+    # 허용 목록을 먼저 본다 — 목록 밖이면 lsof 도 부르지 않고 거부
+    return in_allowlist(port) and any(p["port"] == port for p in listening_ports())
 
 
 def _port_of(req):
@@ -97,10 +134,11 @@ async def index(req: Request):
     cur = _port_of(req)
     items = "".join(
         f'<li><a href="/__cmr/open?port={p["port"]}">:{p["port"]}</a> · {html.escape(p["command"] or "")}'
-        f' <small>{html.escape(p["cwd"] or "")}</small></li>' for p in listening_ports(ttl=0))
+        f' <small>{html.escape(p["cwd"] or "")}</small></li>' for p in preview_ports(ttl=0))
     return HTMLResponse(f"<!doctype html><meta name=viewport content='width=device-width'>"
                         f"<title>미리보기</title><h3>미리보기 — 열 포트를 고르세요</h3>"
-                        f"<p>지금: {cur or '없음'}</p><ul>{items}</ul>")
+                        f"<p>지금: {cur or '없음'}</p><ul>{items}</ul>"
+                        f"<p><small>열 수 있는 포트: CMR_PREVIEW_PORTS 안이고 이 맥에서 LISTEN 중인 내 포트</small></p>")
 
 
 async def open_port(req: Request):
@@ -108,7 +146,7 @@ async def open_port(req: Request):
     if not q.isdigit() or not _allowed(int(q)):
         listening_ports(ttl=0)                        # 방금 뜬 서버일 수 있다 — 한 번 새로 본다
         if not q.isdigit() or not _allowed(int(q)):
-            return HTMLResponse(f"열 수 없는 포트입니다: {html.escape(q)} — 이 맥에서 LISTEN 중인 내 포트만", 403)
+            return HTMLResponse(f"열 수 없는 포트입니다: {html.escape(q)} — 허용 목록(CMR_PREVIEW_PORTS) 안에서 LISTEN 중인 내 포트만", 403)
     nxt = req.query_params.get("path") or "/"
     if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt:
         nxt = "/"                                     # 다른 사이트로 보내는 열린 리다이렉트가 되지 않게 같은 주소 안 경로만
@@ -131,8 +169,8 @@ async def proxy(req: Request):
         return Response("관제실 자신은 미리보기로 열지 않습니다", 403)
     if not await asyncio.to_thread(_allowed, port):
         # 쿠키·x-cmr-port 는 클라이언트가 마음대로 정할 수 있다 → /__cmr/open 을 거치지 않은 요청도 매번 확인한다
-        # (웹소켓 쪽 ws_proxy 와 같은 규칙: 지금 LISTEN 중이고 내 uid 소유인 포트만)
-        return HTMLResponse(f"열 수 없는 포트입니다: {port} — 이 맥에서 LISTEN 중인 내 포트만"
+        # (웹소켓 쪽 ws_proxy 와 같은 규칙: 허용 목록 안이고 지금 LISTEN 중인 내 uid 소유 포트만)
+        return HTMLResponse(f"열 수 없는 포트입니다: {port} — 허용 목록(CMR_PREVIEW_PORTS) 안에서 LISTEN 중인 내 포트만"
                             f"<p><a href='/__cmr/'>다른 포트 고르기</a></p>", 403)
     if req.headers.get("service-worker") == "script":
         # 서비스 워커는 이 주소를 쓰는 **모든** 앱의 요청을 가로챈다 — 미리보기에선 등록을 막는다

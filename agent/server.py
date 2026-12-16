@@ -1076,7 +1076,8 @@ def raw_file(surface_id: str, path: str):
 @app.get(API + "/ports")
 def ports():
     import preview  # 무거운 import 는 처음 부를 때만
-    return {**_meta(), "previewPort": 8795, "ports": preview.listening_ports()}
+    # 미리보기로 열 수 있는 포트만 보인다(CMR_PREVIEW_PORTS 허용 목록 안 + 내 uid 의 LISTEN). 목록 밖 포트는 이름도 안 보낸다
+    return {**_meta(), "previewPort": 8795, "ports": preview.preview_ports()}
 
 
 # ─────────────────────── 검색(10-10) ───────────────────────

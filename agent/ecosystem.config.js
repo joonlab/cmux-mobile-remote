@@ -36,7 +36,11 @@ module.exports = {
     interpreter: 'none',
     autorestart: true,
     max_memory_restart: '256M',
-    env: { PYTHONUNBUFFERED: '1' },
+    // 열 수 있는 포트 허용 목록. 비워 두면(변수 없음) preview.py 의 기본값 "3000-3999,4173,5173-5199,8000-8099"
+    env: {
+      PYTHONUNBUFFERED: '1',
+      ...(process.env.CMR_PREVIEW_PORTS !== undefined ? { CMR_PREVIEW_PORTS: process.env.CMR_PREVIEW_PORTS } : {}),
+    },
     out_file: path.join(DIR, 'data/preview-out.log'),
     error_file: path.join(DIR, 'data/preview-err.log'),
   }],
