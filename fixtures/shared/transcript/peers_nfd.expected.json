@@ -1,0 +1,74 @@
+{
+ "cases": [
+  {
+   "name": "전체 한 쪽",
+   "limit": 200,
+   "cwd": "/Users/demo/문서/가상-프로젝트",
+   "items": [
+    {
+     "id": "p-0001",
+     "ts": 1767413101.0,
+     "kind": "user",
+     "text": "목록을 정리해 줘"
+    },
+    {
+     "id": "p-0002",
+     "ts": 1767413102.0,
+     "kind": "peer",
+     "from": "reviewer",
+     "text": "reviewer: 검토 끝났습니다. 고칠 곳 두 군데."
+    },
+    {
+     "id": "p-0004",
+     "ts": 1767413104.0,
+     "kind": "peer",
+     "from": "session-b",
+     "text": "session-b: 빌드가 끝났어요"
+    },
+    {
+     "id": "p-0005",
+     "ts": 1767413105.0,
+     "kind": "system",
+     "text": "Monitor event: 백그라운드 작업이 끝났다"
+    },
+    {
+     "id": "p-0006",
+     "ts": 1767413106.0,
+     "kind": "system",
+     "text": "[Request interrupted by user]"
+    },
+    {
+     "id": "p-0007",
+     "ts": 1767413107.0,
+     "kind": "assistant",
+     "text": "알겠습니다. 긴 답 긴 답 긴 답 긴 답 긴 답 긴 답 긴 답 긴 답 긴 답 긴 답"
+    }
+   ],
+   "before": null
+  },
+  {
+   "name": "5개씩 넘기기",
+   "limit": 5,
+   "paging": true,
+   "cwd": "/Users/demo/문서/가상-프로젝트",
+   "pages": [
+    {
+     "ids": [
+      "p-0002",
+      "p-0004",
+      "p-0005",
+      "p-0006",
+      "p-0007"
+     ],
+     "before": 444
+    },
+    {
+     "ids": [
+      "p-0001"
+     ],
+     "before": null
+    }
+   ]
+  }
+ ]
+}

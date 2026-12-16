@@ -1,0 +1,172 @@
+{
+ "cases": [
+  {
+   "name": "전체 한 쪽",
+   "limit": 200,
+   "cwd": "/Users/demo/projects/sample-app",
+   "items": [
+    {
+     "id": "u-0001",
+     "ts": 1767323041.0,
+     "kind": "user",
+     "text": "README 의 설치 절을 고쳐 줘."
+    },
+    {
+     "id": "a-0002",
+     "ts": 1767323043.0,
+     "kind": "assistant",
+     "text": "설치 절을 먼저 읽어 보겠습니다."
+    },
+    {
+     "id": "a-0003",
+     "ts": 1767323044.0,
+     "kind": "tool",
+     "toolUseId": "toolu_demo_01",
+     "name": "Read",
+     "summary": "/Users/demo/projects/sample-app/README.md",
+     "status": "done"
+    },
+    {
+     "id": "a-0004",
+     "ts": 1767323046.0,
+     "kind": "tool",
+     "toolUseId": "toolu_demo_02",
+     "name": "Bash",
+     "summary": "npm test",
+     "status": "error"
+    },
+    {
+     "id": "a-0005",
+     "ts": 1767323048.0,
+     "kind": "question",
+     "toolUseId": "toolu_demo_03",
+     "questions": [
+      {
+       "question": "어느 쪽으로 고칠까요?",
+       "header": "방식",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "A",
+         "description": "짧게"
+        },
+        {
+         "label": "B",
+         "description": "길게"
+        }
+       ]
+      }
+     ],
+     "status": "done",
+     "answer": "사용자 답: A"
+    },
+    {
+     "id": "u-0005",
+     "ts": 1767323050.0,
+     "kind": "command",
+     "text": "/clear"
+    },
+    {
+     "id": "u-0006",
+     "ts": 1767323051.0,
+     "kind": "command",
+     "text": "/review src/app.ts"
+    },
+    {
+     "id": "u-0007",
+     "ts": 1767323052.0,
+     "kind": "command",
+     "text": "! git status"
+    },
+    {
+     "id": "u-0008",
+     "ts": 1767323053.0,
+     "kind": "system",
+     "text": "On branch main"
+    },
+    {
+     "id": "enq-2026-01-02T03:04:16.000Z",
+     "ts": 1767323056.0,
+     "kind": "user",
+     "text": "끝까지 남는 대기 말",
+     "queued": true
+    },
+    {
+     "id": "at-0001",
+     "ts": 1767323057.0,
+     "kind": "user",
+     "text": "작업 중에 보낸 말",
+     "queued": true
+    },
+    {
+     "id": "s-0001",
+     "ts": 1767323058.0,
+     "kind": "recap",
+     "text": "자리를 비운 사이 설치 절을 고쳤습니다."
+    },
+    {
+     "id": "u-0010",
+     "ts": 1767323060.0,
+     "kind": "system",
+     "compact": true,
+     "text": "이전 대화 요약 (100자) — 눌러서 펼치기\nThis session is being continued from a previous conversation that ran out of context.\nSummary: 가상 요약"
+    },
+    {
+     "id": "u-0011",
+     "ts": 1767323061.0,
+     "kind": "user",
+     "text": "이 그림을 봐 줘\n[이미지]"
+    },
+    {
+     "id": "a-0006",
+     "ts": 1767323063.0,
+     "kind": "assistant",
+     "text": "다 고쳤습니다. `npm test` 가 통과합니다."
+    }
+   ],
+   "before": null
+  },
+  {
+   "name": "5개씩 넘기기",
+   "limit": 5,
+   "paging": true,
+   "cwd": "/Users/demo/projects/sample-app",
+   "pages": [
+    {
+     "ids": [
+      "at-0001",
+      "s-0001",
+      "u-0010",
+      "u-0011",
+      "a-0006"
+     ],
+     "before": 6860
+    },
+    {
+     "ids": [
+      "u-0005",
+      "u-0006",
+      "u-0007",
+      "u-0008",
+      "enq-2026-01-02T03:04:16.000Z"
+     ],
+     "before": 4357
+    },
+    {
+     "ids": [
+      "u-0001",
+      "a-0002",
+      "a-0003",
+      "a-0004",
+      "a-0005"
+     ],
+     "before": 77
+    },
+    {
+     "ids": [],
+     "before": null
+    }
+   ]
+  }
+ ]
+}

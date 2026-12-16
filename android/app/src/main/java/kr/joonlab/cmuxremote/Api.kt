@@ -30,7 +30,22 @@ data class Tab(
     val workflow: Wf? = null,
     /** 돌고 있는 백그라운드 서브에이전트(Agent 도구). 본 세션은 턴을 끝내고 이걸 기다린다 → 상태 «뒤에서 진행». */
     val bgAgents: List<BgAgent> = emptyList(),
+    /** 같은 세션이 열려 있는 다른 탭들(tab:N). 비어 있으면 이 탭뿐. */
+    val sameSessionTabs: List<String> = emptyList(),
+    /** 컨텍스트 사용량(P2). 모르면 null — 0 으로 그리지 않는다. */
+    val context: Ctx? = null,
+    /** 세션 작업 폴더 — 작업 확인(P4)의 기준. */
+    val cwd: String? = null,
 )
+
+/** 세션 컨텍스트 — pct 는 창 크기를 모르는 옛 모델이면 null(토큰 수만). source: statusline(정확) · transcript(추정). */
+data class Ctx(val pct: Int?, val used: Long?, val window: Long?, val source: String?)
+
+/** 계정 한도 한 창(5시간·7일). expired = 리셋 시각이 지나 지난 창의 값. */
+data class Win5(val pct: Int, val resetsAt: Long?, val expired: Boolean)
+
+/** 계정별 구독 한도 — 상태줄 사이드카 중 그 계정의 가장 최근 값(at). */
+data class Acct(val account: String, val at: Long, val fiveHour: Win5?, val sevenDay: Win5?)
 
 data class BgAgent(val description: String?, val agentType: String?, val startedAt: Double?)
 
@@ -55,6 +70,7 @@ data class MachineState(
     val warnings: List<String> = emptyList(),
     val blocked: Set<String> = setOf("permission", "question"),
     val sendMode: String? = null,
+    val accounts: List<Acct> = emptyList(),
 ) {
     val connected get() = error == null && okAt != null
 }
@@ -91,6 +107,11 @@ data class Prompt(
     val otherN: Int?,
     val answers: List<Pair<String, String>>,   // 검토 화면: 질문 → 답
     val questionCount: Int = 0,                // 질문 화면 맨 위 탭 수(= AskUserQuestion 질문 수)
+    /** 무인 세션 권한 요청의 «자동 거절까지 남은 초»(화면을 읽은 순간 기준). 없으면 null. */
+    val autoDenySec: Int? = null,
+    /** kind == "board"(질문 보드, 2026-11-06): 보드 서버의 경로·포트 — preview 프록시(:8795)로 WebView 에서 연다. */
+    val boardPath: String? = null,
+    val boardPort: Int? = null,
 ) {
     companion object {
         fun of(o: JSONObject?): Prompt? {
@@ -114,6 +135,9 @@ data class Prompt(
                     (0 until a.length()).map { i -> a.getJSONObject(i).let { it.optString("question") to it.optString("answer") } }
                 },
                 questionCount = o.optJSONArray("tabs")?.length() ?: 0,
+                autoDenySec = if (o.isNull("autoDenySec") || !o.has("autoDenySec")) null else o.optInt("autoDenySec"),
+                boardPath = if (o.isNull("boardPath") || !o.has("boardPath")) null else o.optString("boardPath"),
+                boardPort = if (o.isNull("boardPort") || !o.has("boardPort")) null else o.optInt("boardPort"),
             )
         }
     }
@@ -184,6 +208,14 @@ object Api {
                         BgAgent(o.str("description"), o.str("agentType"), o.dbl("startedAt"))
                     }
                 } ?: emptyList(),
+                sameSessionTabs = t.optJSONArray("sameSessionTabs")?.let { a ->
+                    (0 until a.length()).mapNotNull { tabRef(a.getJSONObject(it).str("surfaceRef")) }
+                } ?: emptyList(),
+                cwd = t.str("cwd"),
+                context = t.optJSONObject("context")?.let { c ->
+                    Ctx(if (c.isNull("pct")) null else c.optInt("pct"), if (c.isNull("used")) null else c.optLong("used"),
+                        if (c.isNull("window")) null else c.optLong("window"), c.str("source"))
+                },
             )
         }
         val w = d.optJSONArray("warnings") ?: JSONArray()
@@ -196,6 +228,15 @@ object Api {
             warnings = (0 until w.length()).map { w.getString(it) },
             blocked = (0 until b.length()).map { b.getString(it) }.toSet(),
             sendMode = d.str("send"),
+            accounts = d.optJSONArray("accounts")?.let { a ->
+                (0 until a.length()).map { i ->
+                    val o = a.getJSONObject(i)
+                    fun w(k: String) = o.optJSONObject(k)?.let { x ->
+                        Win5(x.optInt("pct"), if (x.isNull("resetsAt")) null else x.optLong("resetsAt"), x.optBoolean("expired"))
+                    }
+                    Acct(o.optString("account"), o.optLong("at"), w("fiveHour"), w("sevenDay"))
+                }
+            } ?: emptyList(),
         )
     }
 
@@ -236,6 +277,23 @@ object Api {
         val d = get("${m.base}/api/v1/sessions/$surfaceId/screenlog$q")
         return LogPage(d.optString("text"), d.optLong("start"), d.optLong("end"), d.optBoolean("reset"),
             d.optBoolean("enabled", true))
+    }
+
+    /** 알림 서비스의 롱폴 — after 뒤 상태 전이를 wait 초까지 기다려 받는다(에이전트 events.py). */
+    fun events(m: Machine, after: Long?, epoch: String?, wait: Int): JSONObject {
+        val q = buildString {
+            append("?wait=$wait")
+            if (after != null) append("&after=$after")
+            if (epoch != null) append("&epoch=$epoch")
+        }
+        return call("${m.base}/api/v1/events$q", readMs = (wait + 15) * 1000)
+    }
+
+    /** 서버 검색 — surfaceId → 프롬프트에서 걸린 조각(메타에서 걸렸으면 ""). */
+    fun search(m: Machine, q: String): Map<String, String> {
+        val d = call("${m.base}/api/v1/search?q=" + java.net.URLEncoder.encode(q, "UTF-8").replace("+", "%20"), readMs = 20000)
+        val h = d.optJSONObject("hits") ?: return emptyMap()
+        return h.keys().asSequence().associateWith { k -> h.optJSONObject(k)?.str("snippet") ?: "" }
     }
 
     fun prompt(m: Machine, surfaceId: String): Prompt? =

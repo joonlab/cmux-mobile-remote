@@ -13,7 +13,7 @@ plugins {
 val cmrMachines: String = run {
     val lp = Properties()
     val f = rootProject.file("local.properties")
-    if (f.exists()) f.inputStream().use { lp.load(it) }
+    if (f.exists()) f.reader(Charsets.UTF_8).use { lp.load(it) }
     lp.getProperty("cmr.machines")
         ?: (project.findProperty("cmr.machines") as String?)
         ?: System.getenv("CMR_MACHINES")

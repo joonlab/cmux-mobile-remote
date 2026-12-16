@@ -47,9 +47,10 @@ fun BoardScreen(states: Map<String, MachineState>, trees: Map<String, TreeState>
         val colW = (maxWidth - gutter * (cols + 1)) / cols
         Column(Modifier.fillMaxSize()) {
             TopBar(states)
+            FilterBar()
             StatsRow(states, mode, onMode, deskMode, onDeskMode, full = true, onFull = onExitFull)
             if (deskMode) DeskNote()
-            val waitingMe = MACHINES.flatMap { m ->
+            val waitingMe = ListFilter.shown().flatMap { m ->
                 val st = states[m.key]
                 if (st == null || st.error != null) emptyList() else st.tabs.filter { it.status in st.blocked }
             }.sortedByDescending { it.lastActivity ?: 0.0 }
@@ -71,7 +72,8 @@ fun BoardScreen(states: Map<String, MachineState>, trees: Map<String, TreeState>
                     }
                 }
             }
-            val wins = MACHINES.flatMap { m -> trees[m.key]?.windows.orEmpty().map { m to it } }
+            // 맥을 섞어 급한 창부터(웹 창별 보드와 같은 규칙 — Tree.kt sortWindows)
+            val wins = sortWindows(ListFilter.shown().flatMap { m -> trees[m.key]?.windows.orEmpty().map { m to it } }) { it.second }
             if (wins.isEmpty()) {
                 Text("창 목록을 불러오는 중…", color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
                 return@Column

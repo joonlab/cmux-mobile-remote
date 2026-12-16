@@ -2,7 +2,7 @@
 
 | 자료 | 위치 | 라이선스 |
 |---|---|---|
-| Pretendard (Regular·Medium·SemiBold·Bold) | `android/core/src/main/res/font/` | SIL Open Font License 1.1 — https://github.com/orioncactus/pretendard |
+| Pretendard (Regular·Medium·SemiBold·Bold) | `android/core/src/main/res/font/`, `ios/Remote/Remote/Fonts/` | SIL Open Font License 1.1 — https://github.com/orioncactus/pretendard |
 | Lucide 아이콘 경로(생성물) | `android/core/src/main/java/kr/joonlab/core/IconsGen.kt` | ISC License — https://lucide.dev |
 | Gradle Wrapper | `android/gradle/wrapper/`, `android/gradlew*` | Apache License 2.0 |
 

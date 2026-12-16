@@ -102,14 +102,6 @@ def test_question_with_gutter():
     assert q["options"][0]["label"] == "작업 폴더로 옮기고 원본은 휴지통 (Recommended)" and q["otherN"] == 3
 
 
-if __name__ == "__main__":
-    n = 0
-    for k, v in list(globals().items()):
-        if k.startswith("test_") and callable(v):
-            v()
-            n += 1
-            print("ok", k)
-    print(f"{n} passed")
 
 
 def test_multi_first_of_two_has_next_row():
@@ -120,3 +112,115 @@ def test_multi_first_of_two_has_next_row():
     assert [o["checked"] for o in q["options"]] == [True, True, False, False, False]
     assert q["otherN"] == 5 and q["cursor"] == 1
     assert q["options"][-1]["desc"] == ""                        # «Next» 가 기타 칸 설명으로 새지 않는다
+
+
+# ── 자동 거절 카운트다운(신고 10-11: 폰에서 눌러도 늘 409) ──────────────────────
+def _autodeny_screen(t):
+    return "\n".join([
+        "─" * 60,
+        " Bash command",
+        " Regenerate xlsx and re-render PDF pages",
+        " " + "╌" * 40,
+        "   python3 make.py | tail -1",
+        " " + "╌" * 40,
+        "   Dangerous rm operation on possibly-empty variable path",
+        f" ⚠ Claude Code will automatically deny this request in {t}, to avoid",
+        " blocking progress on an unattended session",
+        "",
+        " Do you want to proceed?",
+        " ❯ 1. Yes",
+        "   2. No",
+        "",
+        " Esc to cancel · Tab to amend",
+    ])
+
+
+def test_autodeny_countdown_does_not_change_sig():
+    import screenprompt as sp
+    a = sp.parse(_autodeny_screen("1:19"))
+    b = sp.parse(_autodeny_screen("1:18"))
+    c = sp.parse(_autodeny_screen("10:00"))
+    assert a and a["kind"] == "permission"
+    assert a["sig"] == b["sig"] == c["sig"]
+    assert a["autoDenySec"] == 79 and c["autoDenySec"] == 600
+    assert "automatically deny" not in a["body"] and "Dangerous rm" in a["body"]
+
+
+def test_question_with_preview_box_wide_and_narrow_footer():
+    # 실측: 미리보기 상자가 붙은 질문 — 좁은 창에선 안내 줄이 접혀 «Esc to cancel» 이 마지막 줄(권한으로 오판)
+    for name in ("ask_preview_wide.txt", "ask_preview_narrow_footer.txt"):
+        p = fx(name)
+        assert p["kind"] == "question", name
+        assert [o["label"] for o in p["options"]] == ["이 값으로 제출 (추천)", "값 고친 뒤 제출", "오늘은 보류"]
+        assert all(o["desc"] == "" for o in p["options"])           # 상자 글이 설명에 섞이지 않는다
+        assert p["otherN"] is None                                  # 미리보기 질문엔 «Type something» 칸이 없다
+        assert p["preview"] is True and p["cursor"] == 1            # 서버는 이걸 보고 숫자 대신 방향키+Enter 로 고른다
+        assert [t["label"] for t in p["tabs"]] == ["폴더 신청", "notes-sync"]
+
+
+def test_question_text_inside_tool_output_is_not_a_prompt():
+    # 실측: 다른 Claude 의 질문 화면을 녹화하는 탭 — 도구 출력(들여 쓴 줄) 속 «Enter to select» 를 질문으로 읽었다
+    assert fx("busy_with_question_in_tool_output.txt") is None
+
+
+def test_footer_with_spinner_below_is_not_a_prompt():
+    # 들여쓰기가 덜 된 채 보이는 실행 중 출력이라도 그 아래에 작업 중 표시(스피너)가 있으면 프롬프트가 아니다
+    with open(os.path.join(HERE, "fixtures", "busy_with_question_in_tool_output.txt"), encoding="utf-8") as f:
+        text = "\n".join(ln.lstrip() if "Enter to select" in ln else ln for ln in f.read().split("\n"))
+    assert prompt.parse(text) is None
+
+
+# ── 2.1.339(12-08) 새 질문 UI — 표본은 테스트 워크스페이스(haiku, CC 2.1.339)에서 떴다 ──────────────────
+
+def test_339_single_one():
+    p = fx("ask339_single_one.txt")                    # «Ask · 좋아하는 동물» — 탭 줄 모양이 바뀌었다
+    assert p["kind"] == "question" and p["multi"] is False
+    assert p["question"] == "좋아하는 동물은 무엇인가요?"
+    assert [o["label"] for o in p["options"]] == ["개", "고양이", "Type something else"]
+    assert p["otherN"] == 3 and p["otherText"] is None
+    assert [t["label"] for t in p["tabs"]] == ["좋아하는 동물"]
+
+
+def test_339_single_other_typed_keeps_sig():
+    a, b = fx("ask339_single_one.txt"), fx("ask339_single_other_typed.txt")
+    assert b["otherText"] == "앵무새" and b["cursor"] == 3
+    assert a["sig"] == b["sig"]
+
+
+def test_339_two_questions_tabs_and_done_marks():
+    p = fx("ask339_multi_toggled.txt")
+    assert p["multi"] is True and p["hasSubmitRow"] is True
+    assert p["tabs"] == [{"label": "좋아하는 색", "done": False}, {"label": "좋아하는 계절", "done": True}]
+    assert [o["checked"] for o in p["options"]] == [True, False, False, False]
+    assert p["activeTab"] is None                       # 보고 있는 탭은 색으로만 칠해진다
+
+
+def test_339_multi_other_typed_and_next_row():
+    p = fx("ask339_multi_other_typed.txt")              # 기타 입력 중 — 안내 줄이 «Enter to confirm»
+    assert p["otherText"] == "겨울" and p["cursor"] == 4
+    q = fx("ask339_multi_cursor_next.txt")
+    assert q["cursor"] == "submit"
+
+
+def test_339_review_is_submit_tab_with_headers():
+    r = fx("ask339_review.txt")
+    assert r["kind"] == "review" and r["byHeader"] is True
+    assert r["answers"] == [{"question": "좋아하는 색", "answer": "파랑"},
+                            {"question": "좋아하는 계절", "answer": "봄, 겨울"}]
+    assert [o["label"] for o in r["options"]] == ["Submit answers", "Cancel"]
+
+
+def test_339_permission_footer_starts_with_tab_to_amend():
+    p = fx("perm339_bash.txt")
+    assert p["kind"] == "permission" and p["question"] == "Do you want to proceed?"
+    assert p["title"] == "Bash command" and [o["n"] for o in p["options"]] == [1, 2, 3, 4]
+
+
+if __name__ == "__main__":
+    n = 0
+    for k, v in list(globals().items()):
+        if k.startswith("test_") and callable(v):
+            v()
+            n += 1
+            print("ok", k)
+    print(f"{n} passed")

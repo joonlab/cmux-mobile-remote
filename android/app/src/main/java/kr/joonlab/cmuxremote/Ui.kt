@@ -228,6 +228,12 @@ fun TabCard(t: Tab, stale: Boolean, selected: Boolean, showMachine: Boolean = fa
                     Text(it, color = C.dim, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 tabRef(t.surfaceRef)?.let { Tag(it) }
+                // 같은 세션이 다른 탭에도 열려 있다 — claude 둘이 한 대화 기록에 쓴다(관제실 .btag.dup)
+                if (t.sameSessionTabs.isNotEmpty())
+                    Text("같은 세션 ×${t.sameSessionTabs.size + 1} · ${t.sameSessionTabs.joinToString(", ")}",
+                        color = C.amberText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.border(1.dp, C.amber.copy(alpha = .45f), RoundedCornerShape(5.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp))
             }
             // 워크플로가 도는 탭 — 이름·단계·에이전트 수·경과. 탭 하나로는 안 보이는 일이라
             // 카드에서 한 줄로 드러낸다(관제실 .bk.wf 와 같은 정보).
@@ -265,12 +271,18 @@ fun TabCard(t: Tab, stale: Boolean, selected: Boolean, showMachine: Boolean = fa
                         color = C.lemon, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            val snip = ListFilter.snippet(t)
             val line = when {
+                snip != null -> "🔎 $snip"                     // 검색이 프롬프트 안에서 걸렸다 — 걸린 조각을 보인다
                 t.askText != null -> t.askText
                 t.status == "permission" -> t.promptLine ?: "권한 요청 — 눌러서 확인"
                 t.lastPromptText != null -> "“${t.lastPromptText}”"
                 else -> null
             }
+            // 컨텍스트가 거의 찼다 — «요약하고 이어가라»를 카드에서 먼저 말한다(P2)
+            if ((t.context?.pct ?: 0) >= CTX_WARN)
+                Text("컨텍스트 ${t.context!!.pct}% — 요약(/smart-handoff)하고 새 세션으로", color = C.amberText, fontSize = 11.5.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (line != null) {
                 val mono = t.status == "permission" && t.promptLine != null
                 Text(line, color = if (blocked) C.amberText else C.dim, fontSize = 12.5.sp, lineHeight = 18.sp,
@@ -281,10 +293,47 @@ fun TabCard(t: Tab, stale: Boolean, selected: Boolean, showMachine: Boolean = fa
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(ago(t.lastActivity) + " 전", color = if (t.status == "running") C.green else C.dim, fontSize = 12.sp)
+            t.context?.let { CtxBadge(it) }
             if (justDone) Text("방금 끝남", color = C.claude, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.background(C.claude.copy(alpha = .12f), RoundedCornerShape(5.dp))
                     .padding(horizontal = 5.dp, vertical = 1.dp))
         }
+    }
+}
+
+/** 컨텍스트가 이만큼 차면 카드에 «요약하고 새 세션» 안내(상태줄 첫 알림 80% 와 같은 문턱). */
+const val CTX_WARN = 80
+
+fun ringColor(pct: Int): Color = when {
+    pct >= 80 -> C.red
+    pct >= 60 -> C.amber
+    else -> C.green
+}
+
+/** 작은 원형 게이지 — 회색 바탕 고리 위에 채운 만큼 호. */
+@Composable
+fun Ring(pct: Int, size: Dp = 14.dp, color: Color = ringColor(pct), stroke: Dp = 2.5.dp) {
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        val w = stroke.toPx()
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        val inset = w / 2
+        val sz = Size(this.size.width - w, this.size.height - w)
+        val tl = androidx.compose.ui.geometry.Offset(inset, inset)
+        drawArc(C.border, 0f, 360f, false, tl, sz, style = st)
+        drawArc(color, -90f, 360f * pct.coerceIn(0, 100) / 100f, false, tl, sz, style = st)
+    }
+}
+
+/** 카드 오른쪽 — 컨텍스트 링 + 퍼센트. 창 크기를 모르면 토큰 수만(«1.2M»). 추정치(transcript)는 흐리게. */
+@Composable
+fun CtxBadge(c: Ctx) {
+    val tok = c.used?.let { if (it >= 1_000_000) "%.1fM".format(it / 1e6) else "${it / 1000}k" }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.alpha(if (c.source == "statusline") 1f else .8f)) {
+        if (c.pct != null) {
+            Ring(c.pct, 13.dp)
+            Text("${c.pct}%", color = if (c.pct >= CTX_WARN) C.amberText else C.dim, fontSize = 11.sp)
+        } else if (tok != null) Text(tok, color = C.dim, fontSize = 11.sp)
     }
 }
 
