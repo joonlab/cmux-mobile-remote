@@ -50,9 +50,19 @@
 		EBE8BA6013D1D8DC69CAA7D3 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		F28EA4D85AA771F5DF2ECAA3 /* Api.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Api.swift; sourceTree = "<group>"; };
 		F507FA577CF7D8506C17ED2E /* Watch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Watch.swift; sourceTree = "<group>"; };
+		F92195E23C40953D8E505F45 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
+		7F1975D1A71B8985D9FE052A /* Remote */ = {
+			isa = PBXGroup;
+			children = (
+				F92195E23C40953D8E505F45 /* Config.xcconfig */,
+			);
+			name = Remote;
+			path = .;
+			sourceTree = "<group>";
+		};
 		98EA37D9D0B1FF9E86AACEB4 /* Remote */ = {
 			isa = PBXGroup;
 			children = (
@@ -92,6 +102,7 @@
 			isa = PBXGroup;
 			children = (
 				98EA37D9D0B1FF9E86AACEB4 /* Remote */,
+				7F1975D1A71B8985D9FE052A /* Remote */,
 				B66272CC3A22FBEB378B6663 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -201,6 +212,7 @@
 /* Begin XCBuildConfiguration section */
 		0C21AD7F1713350A02E98E6B /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = F92195E23C40953D8E505F45 /* Config.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -236,7 +248,6 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -285,6 +296,7 @@
 		};
 		CAA49F987FAE6E87B3B7D55E /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = F92195E23C40953D8E505F45 /* Config.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -320,7 +332,6 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
