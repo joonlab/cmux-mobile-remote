@@ -26,6 +26,8 @@ module.exports = {
       CMR_SCREENLOG: process.env.CMR_SCREENLOG || 'on',
       CMR_SEND_SPAWN: process.env.CMR_SEND_SPAWN || 'off',
       CMR_READ: process.env.CMR_READ || 'on',
+      // /api/v1/ports 가 미리보기 프록시와 같은 허용 목록으로 거르도록 같은 값을 넘긴다(없으면 preview.py 기본값)
+      ...(process.env.CMR_PREVIEW_PORTS !== undefined ? { CMR_PREVIEW_PORTS: process.env.CMR_PREVIEW_PORTS } : {}),
     },
     out_file: path.join(DIR, 'data/pm2-out.log'),
     error_file: path.join(DIR, 'data/pm2-err.log'),
