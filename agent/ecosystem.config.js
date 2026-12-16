@@ -24,6 +24,8 @@ module.exports = {
       CMR_PEER_URL: process.env.CMR_PEER_URL || '',
       CMR_PEER_NAME: process.env.CMR_PEER_NAME || '',
       CMR_SCREENLOG: process.env.CMR_SCREENLOG || 'on',
+      CMR_SEND_SPAWN: process.env.CMR_SEND_SPAWN || 'off',
+      CMR_READ: process.env.CMR_READ || 'on',
     },
     out_file: path.join(DIR, 'data/pm2-out.log'),
     error_file: path.join(DIR, 'data/pm2-err.log'),

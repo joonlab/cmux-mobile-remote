@@ -87,3 +87,66 @@ def test_binary_detected():
     r = repo()
     open(os.path.join(r, "img.bin"), "wb").write(b"\x89PNG\0\0\0")
     assert wt.read_text(r, "img.bin")["binary"]
+
+
+# ── 비밀 파일 규칙 보강(12-16) ──────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("rel", [
+    ".git/config", ".git/credentials", "sub/.git/config", ".git/modules/lib/config", ".git-credentials",
+    "app.sqlite", "data/app.sqlite3", "cache.db", "cache.db-wal", "login.keychain-db", "work.keychain",
+    "id_rsa", "id_rsa.pub", "certs/server.pem", "cert.p12", ".netrc", ".npmrc", ".pypirc",
+    "api_token.txt", "GITHUB_TOKEN", "client_secret.json", "my-secret.yaml", "AuthKey_ABC.p8",
+    ".ssh/config", "home/.aws/credentials", ".kube/config", ".docker/config.json",
+])
+def test_secret_paths(rel):
+    assert wt.is_secret_path(rel), rel
+
+
+@pytest.mark.parametrize("rel", ["a.txt", "sub/b.py", ".git/HEAD", ".gitignore", "README.md", "config.py",
+                                 "docs/database.md", "src/dbutil.py", ""])
+def test_not_secret_paths(rel):
+    assert not wt.is_secret_path(rel), rel
+
+
+def test_git_config_and_db_are_listed_but_not_served():
+    r = repo()
+    open(os.path.join(r, "app.sqlite"), "wb").write(b"SQLite format 3\0")
+    open(os.path.join(r, "notes_token.txt"), "w").write("abc\n")
+    ent = {e["name"]: e for e in wt.list_dir(r, ".git")["entries"]}
+    assert ent["config"]["secret"] and not ent["HEAD"]["secret"]
+    top = {e["name"]: e for e in wt.list_dir(r)["entries"]}
+    assert top["app.sqlite"]["secret"] and top["notes_token.txt"]["secret"] and not top["a.txt"]["secret"]
+    for rel in (".git/config", "app.sqlite", "notes_token.txt", "./.git/config", "sub/../.git/config"):
+        with pytest.raises(wt.Fence):
+            wt.read_text(r, rel)
+        with pytest.raises(wt.Fence):
+            wt.raw_path(r, rel)
+    assert wt.read_text(r, ".git/HEAD")["text"].startswith("ref:")
+
+
+def test_symlink_to_secret_is_blocked():
+    r = repo()
+    os.symlink(".env", os.path.join(r, "harmless.txt"))          # 이름은 평범해도 대상이 비밀이면 막는다
+    os.symlink(os.path.join(".git", "config"), os.path.join(r, "gitcfg"))
+    for rel in ("harmless.txt", "gitcfg"):
+        with pytest.raises(wt.Fence):
+            wt.read_text(r, rel)
+
+
+def test_whole_diff_drops_new_secret_kinds():
+    r = repo()
+    run = lambda *a: subprocess.run(["git", "-C", r, *a], check=True, capture_output=True)  # noqa: E731
+    open(os.path.join(r, "state.db"), "w").write("v1\n")
+    open(os.path.join(r, "my token.txt"), "w").write("t1\n")      # 빈칸이 든 경로
+    open(os.path.join(r, "한글_secret.txt"), "w").write("k1\n")   # 한글 → git 이 경로를 따옴표·8진수로 감싼다
+    run("add", "-A"); run("add", "-f", "state.db", "my token.txt", "한글_secret.txt"); run("commit", "-qm", "db")
+    open(os.path.join(r, "state.db"), "w").write("v2-changed\n")
+    open(os.path.join(r, "my token.txt"), "w").write("t2-changed\n")
+    open(os.path.join(r, "한글_secret.txt"), "w").write("k2-changed\n")
+    open(os.path.join(r, "a.txt"), "w").write("visible\n")
+    whole = wt.git_diff(r)["diff"]
+    assert "v2-changed" not in whole and "t2-changed" not in whole and "k2-changed" not in whole
+    assert "+visible" in whole
+    with pytest.raises(wt.Fence):
+        wt.git_diff(r, "state.db")

@@ -88,7 +88,7 @@ def _find_tab(surface_id):
 @app.get(f"{API}/health")
 def health():
     return {**_meta(), "ok": True, "socket": cmux_client.ping(),
-            "host": socket.gethostname(), "send": SEND_MODE}
+            "host": socket.gethostname(), "send": SEND_MODE, "read": READ_MODE}
 
 
 @app.get(f"{API}/sessions")
@@ -163,6 +163,12 @@ SEND_ALLOW = {s.strip().upper() for s in os.environ.get("CMR_SEND_ALLOW", "").sp
 # allowlist 모드에서 새 워크스페이스·이어가기(새 셸을 띄우는 일)를 허용할지. 기본 off.
 # 새 셸은 그 자체로 아무 명령이나 돌릴 수 있는 표적이라, 허용 목록의 «좁은 범위»를 넘어선다.
 SEND_SPAWN = (os.environ.get("CMR_SEND_SPAWN") or "off").strip().lower() == "on"
+# 작업 확인 읽기 API(/git·/files·/file·/file/raw·/ports)를 열지. 기본 on, off 면 모두 403.
+# 값이 비어 있으면 on, «on» 이 아닌 값(오타 포함)은 off 로 닫는다 — 꺼 두려던 것을 열어 두지 않게.
+READ_MODE = (os.environ.get("CMR_READ") or "on").strip().lower()
+if READ_MODE not in ("on", "off"):
+    print(f"CMR_READ={READ_MODE!r} 은 모르는 값이라 off 로 둡니다(on·off)", file=sys.stderr)
+    READ_MODE = "off"
 _UUID = re.compile(r"^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$")
 # 폰에서 누를 수 있는 키. ctrl+c 는 두 번이면 claude 가 종료되므로 **셸 탭에만** 허용한다.
 KEYS = {"escape", "enter", "shift+tab", "up", "down", "left", "right", "tab", "backspace"}
@@ -1020,13 +1026,20 @@ async def upload(surface_id: str, request: Request, name: str = Query(..., max_l
 # ─────────────────────── 작업 확인(P4) — 읽기 전용 ───────────────────────
 #
 # 세션 cwd 의 git 변경·파일 트리·파일 내용. 울타리·비밀 파일 규칙은 worktree.py 머리말.
+# CMR_READ=off 면 이 절의 API(/ports 포함)는 모두 403 이다(_read_open).
 # dev 서버 미리보기는 별도 프로세스(preview.py, :7795 → tailnet :8795). 여기선 포트 목록만 준다.
 
 import worktree as wt  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
 
 
+def _read_open():
+    if READ_MODE != "on":
+        raise HTTPException(403, "작업 확인 읽기가 꺼져 있습니다(CMR_READ=off)")
+
+
 def _root_of(surface_id):
+    _read_open()                                        # 탭을 찾기 전에 막는다 — 꺼져 있으면 cwd 도 알려 주지 않는다
     t = _find_tab(surface_id)
     try:
         return t, wt.check_root(t.get("cwd"))
@@ -1075,6 +1088,7 @@ def raw_file(surface_id: str, path: str):
 
 @app.get(API + "/ports")
 def ports():
+    _read_open()
     import preview  # 무거운 import 는 처음 부를 때만
     # 미리보기로 열 수 있는 포트만 보인다(CMR_PREVIEW_PORTS 허용 목록 안 + 내 uid 의 LISTEN). 목록 밖 포트는 이름도 안 보낸다
     return {**_meta(), "previewPort": 8795, "ports": preview.preview_ports()}
