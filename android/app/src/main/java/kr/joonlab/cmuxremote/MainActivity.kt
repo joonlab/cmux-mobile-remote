@@ -45,17 +45,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.foundation.interaction.DragInteraction
 import kr.joonlab.core.CoreTheme
 import kr.joonlab.core.Lic
 import kr.joonlab.core.MACHINES
 import kr.joonlab.core.Machine
 import kr.joonlab.core.PinchBadge
 import kr.joonlab.core.ScaledText
-import kr.joonlab.core.SplitPane
 import kr.joonlab.core.TextSizeButton
 import kr.joonlab.core.WIDE
 import kr.joonlab.core.pinchTextScale
-import kr.joonlab.core.rememberPaneState
 
 class MainActivity : ComponentActivity() {
     /** 화면이 안 보이는 동안은 폴링을 쉰다(배터리). */
@@ -68,6 +69,24 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) link.value = parseLink(intent?.data)
         setContent { App(resumed.value, link.value) { link.value = null } }
+        startWatch()
+    }
+
+    /** P1 알림 — 앱을 열 때마다 감시를 켠다(알림의 «끄기»는 다음에 앱을 열 때까지만). 권한은 처음 한 번 묻는다. */
+    private fun startWatch() {
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        val prefs = getSharedPreferences("ui", MODE_PRIVATE)
+        if (!pm.isIgnoringBatteryOptimizations(packageName) && !prefs.getBoolean("askedBattery", false)) {
+            prefs.edit().putBoolean("askedBattery", true).apply()
+            runCatching {
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:$packageName")))
+            }
+        }
+        runCatching { Watch.start(this) }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -75,8 +94,8 @@ class MainActivity : ComponentActivity() {
         parseLink(intent.data)?.let { link.value = it }
     }
 
-    override fun onResume() { super.onResume(); resumed.value = true }
-    override fun onPause() { resumed.value = false; super.onPause() }
+    override fun onResume() { super.onResume(); resumed.value = true; Watch.visible = true }
+    override fun onPause() { resumed.value = false; Watch.visible = false; super.onPause() }
 }
 
 /** autoChat — 이어가기로 방금 띄운 셸 탭: claude 가 올라와 목록에 잡히면 대화 화면으로 저절로 넘어간다. */
@@ -91,7 +110,7 @@ fun App(active: Boolean, link: Link? = null, onLinkDone: () -> Unit = {}) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
     var mode by remember { mutableStateOf(prefs.getString("mode", "window") ?: "window") }
-    val listPane = rememberPaneState("list", 360f)                              // 펼친 화면 목록 폭(dp)·접힘
+    val flexPane = rememberFlexPane()                                           // 펼친 화면 목록 비율·접힘(FlexSplit.kt)
     // 목록 전체 화면 — 펼친 화면에서 대화 칸을 숨기고 목록(창별이면 창 보드)만. 맥 화면 따라가기와 짝(상황판)
     var listFull by remember { mutableStateOf(prefs.getBoolean("listFull", false)) }
     // 맥 화면 따라가기 — 켜면 탭을 누를 때 폰이 아니라 **맥의 cmux** 가 그 탭으로 넘어간다(데스크탑 작업 중 상황판 용도).
@@ -204,8 +223,25 @@ fun App(active: Boolean, link: Link? = null, onLinkDone: () -> Unit = {}) {
     fun toggleFull() { listFull = !listFull; prefs.edit().putBoolean("listFull", listFull).apply() }
     val selTab = sel?.let { s -> states[s.machineKey]?.tabs?.firstOrNull { it.surfaceId == s.surfaceId } }
     LaunchedEffect(selTab != null, sel) { sel?.let { s -> if (s.autoChat && s.kind == "shell" && selTab != null) sel = s.copy(kind = "claude", autoChat = false) } }
+    // 목록 거르기(Filter.kt) — 폴링·선택은 원본 states 그대로, 화면에 넘기는 것만 «보이는 맥 + 검색»으로 거른다
+    LaunchedEffect(Unit) { ListFilter.load(ctx) }
+    // 서버 검색 — 검색어가 멈추면(0.3초) 보이는 맥마다 묻고, 검색 중엔 10초마다 다시(새 프롬프트가 들어온다)
+    LaunchedEffect(ListFilter.query, ListFilter.machines, active) {
+        val q = ListFilter.normQ(ListFilter.query)
+        if (q.isEmpty()) { ListFilter.server = null; return@LaunchedEffect }
+        delay(300)
+        while (active) {
+            val got = ListFilter.shown().associate { m ->
+                m.key to (withContext(Dispatchers.IO) { runCatching { Api.search(m, q) } }.getOrNull() ?: emptyMap())
+            }
+            if (ListFilter.normQ(ListFilter.query) == q) ListFilter.server = q to got
+            delay(10_000)
+        }
+    }
+    val vStates = ListFilter.states(states)
+    val vTrees = ListFilter.trees(trees, states)
     val list: @Composable (Boolean) -> Unit = { wideNow ->
-        SessionList(states, if (deskMode) focused else sel, mode, trees,
+        SessionList(vStates, if (deskMode) focused else sel, mode, vTrees,
             onMode = { mode = it; prefs.edit().putString("mode", it).apply() },
             deskMode = deskMode, onDeskMode = { deskMode = it; prefs.edit().putBoolean("deskMode", it).apply() },
             onAction = onAction,
@@ -230,32 +266,34 @@ fun App(active: Boolean, link: Link? = null, onLinkDone: () -> Unit = {}) {
     CoreTheme(C) {
     BoxWithConstraints(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) {
         val wide = maxWidth >= WIDE            // 폴드를 펼치면 목록 | 대화 두 칸
-        if (wide && listFull) {
-            if (mode == "window") BoardScreen(states, trees, if (deskMode) focused else sel, mode,
-                onMode = { mode = it; prefs.edit().putString("mode", it).apply() },
-                deskMode = deskMode, onDeskMode = { deskMode = it; prefs.edit().putBoolean("deskMode", it).apply() },
-                onExitFull = { toggleFull() }, onAction = onAction, onLongPick = { sel = it }) { pick ->
-                if (deskMode) {
-                    val m = MACHINES.first { it.key == pick.machineKey }
-                    val t = states[pick.machineKey]?.tabs?.firstOrNull { it.surfaceId == pick.surfaceId }
-                    focusOnMac(m, pick.surfaceId, t?.title ?: "")
-                } else sel = pick
-            }
-            else list(true)
-        } else if (wide) {
-            // 목록 | 레일 | 대화 — 레일(core): 탭 = 접기/펼치기, 끌기 = 폭(최소 260dp, 대화 쪽 최소 320dp, 200dp 밑이면 접힘)
-            SplitPane(listPane, maxWidth, pane = { list(true) },
+        if (wide) {
+            // 목록 | 바 | 대화 — 바를 끌면 비율이 연속으로, 왼쪽 끝 = 목록 접기, 오른쪽 끝 = 목록 전체 화면(FlexSplit.kt)
+            FlexSplit(flexPane, maxWidth, full = listFull, onFull = { v -> if (v != listFull) toggleFull() },
                 railExtra = {
                     // 접혀 있을 때 — 막힌 탭 수
                     val n = MACHINES.sumOf { m -> states[m.key]?.let { st -> st.tabs.count { it.status in st.blocked } } ?: 0 }
                     Spacer(Modifier.size(14.dp))
                     if (n > 0) { Lic("lock-keyhole", C.amber, 15.dp); Text("$n", color = C.amber, fontSize = 12.sp,
                         fontWeight = FontWeight.Bold) }
+                },
+                pane = {
+                    if (listFull && mode == "window") BoardScreen(vStates, vTrees, if (deskMode) focused else sel, mode,
+                        onMode = { mode = it; prefs.edit().putString("mode", it).apply() },
+                        deskMode = deskMode, onDeskMode = { deskMode = it; prefs.edit().putBoolean("deskMode", it).apply() },
+                        onExitFull = { toggleFull() }, onAction = onAction, onLongPick = { sel = it }) { pick ->
+                        if (deskMode) {
+                            val m = MACHINES.first { it.key == pick.machineKey }
+                            val t = states[pick.machineKey]?.tabs?.firstOrNull { it.surfaceId == pick.surfaceId }
+                            focusOnMac(m, pick.surfaceId, t?.title ?: "")
+                        } else sel = pick
+                    }
+                    else list(true)
                 }) {
                 if (sel != null && selMachine != null) {
                     detail(false)
                 } else {
-                    Text(if (listPane.folded) "› 를 눌러 목록을 펼치고 탭을 고르세요" else "왼쪽에서 탭을 고르세요", color = C.muted, modifier = Modifier.align(Alignment.Center))
+                    Text(if (flexPane.folded) "› 를 누르거나 바를 오른쪽으로 끌어 목록을 펼치세요" else "왼쪽에서 탭을 고르세요",
+                        color = C.muted, modifier = Modifier.align(Alignment.Center))
                 }
             }
         } else if (sel != null && selMachine != null) {
@@ -279,27 +317,35 @@ fun SessionList(states: Map<String, MachineState>, sel: Sel?, mode: String, tree
                 onAction: (TreeAction) -> Unit, onLongPick: (Sel) -> Unit = {},
                 full: Boolean? = null, onFull: () -> Unit = {}, onPick: (Sel) -> Unit) {
     val showIdle = remember { mutableStateMapOf<String, Boolean>() }
+    // 검색 중엔 유휴도 펼친다 — 탭 대부분이 유휴라(144개 중 132개) 안 그러면 «검색했는데 안 나온다»(10-10)
+    fun idleOpen(k: String) = showIdle[k] == true || ListFilter.query.isNotBlank()
     val listState = rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     // 맥별 섹션 안의 줄 위치 — «나를 기다림» 요약 줄에서 그 맥으로 바로 내려가려고 센다.
     val headerIndex = mutableMapOf<String, Int>()
-    var idx = 2
-    MACHINES.forEach { m ->
+    var idx = 3                                       // TopBar · FilterBar · StatsRow
+    ListFilter.shown().forEach { m ->
         headerIndex[m.key] = idx
         val st = states[m.key]
         val tabs = st?.tabs.orEmpty()
         val idle = tabs.count { it.status == "idle" }
-        idx += 1 + (if (showIdle[m.key] == true) tabs.size else tabs.size - idle) + (if (tabs.isEmpty()) 1 else 0)
+        idx += 1 + (if (idleOpen(m.key)) tabs.size else tabs.size - idle) + (if (tabs.isEmpty()) 1 else 0)
     }
 
     LazyColumn(Modifier.fillMaxSize(), state = listState) {
         item { TopBar(states) }
+        item(key = "filter") { FilterBar() }
         item { StatsRow(states, mode, onMode, deskMode, onDeskMode, full, onFull) }
+        if (ListFilter.query.isNotBlank() && states.values.sumOf { it.tabs.size } == 0)
+            item(key = "no-hit") {
+                Text("‘${ListFilter.query.trim()}’와 맞는 탭이 없습니다", color = C.dim, fontSize = 13.sp,
+                    modifier = Modifier.padding(16.dp))
+            }
         if (deskMode) item(key = "desk-note") { DeskNote() }
         // ★나를 기다림 — 자물쇠(권한·질문 대기) 탭은 보기와 상관없이 **맨 위로** 모은다(두 맥 합쳐서).
         //   맥별 구역 안에만 두면 홈맥의 막힘이 노트북 목록 아래에 묻힌다(사용자 지적 2026-09-25).
-        val waitingMe = MACHINES.flatMap { m ->
+        val waitingMe = ListFilter.shown().flatMap { m ->
             val st = states[m.key]
             if (st == null || st.error != null) emptyList() else st.tabs.filter { it.status in st.blocked }
         }.sortedByDescending { it.lastActivity ?: 0.0 }
@@ -325,7 +371,7 @@ fun SessionList(states: Map<String, MachineState>, sel: Sel?, mode: String, tree
         // ★진행 중 · 방금 끝남 — 자물쇠 다음 우선순위(사용자 요청 2026-09-25). 두 맥 합쳐 맨 위쪽에.
         //   순서: 작업 중 → 뒤에서 진행 → 방금 끝남(입력 대기로 바뀐 지 JUST_DONE_SEC 이내, 최근 것부터)
         val nowSec = System.currentTimeMillis() / 1000.0
-        val live = MACHINES.flatMap { m ->
+        val live = ListFilter.shown().flatMap { m ->
             val st = states[m.key]
             if (st == null || st.error != null) emptyList() else st.tabs.filter { isLive(it, nowSec) }
         }.sortedWith(compareBy<Tab> { liveRank(it) }.thenByDescending { it.lastActivity ?: 0.0 })
@@ -351,11 +397,11 @@ fun SessionList(states: Map<String, MachineState>, sel: Sel?, mode: String, tree
             }
         }
         if (mode == "window") {
-            MACHINES.forEach { m -> windowBoard(m, trees[m.key], states[m.key], sel, onAction) }
+            ListFilter.shown().forEach { m -> windowBoard(m, trees[m.key], states[m.key], sel, onAction) }
             item { Spacer(Modifier.size(40.dp)) }
             return@LazyColumn
         }
-        MACHINES.forEach { m ->
+        ListFilter.shown().forEach { m ->
             val st = states[m.key]
             val stale = st?.error != null
             // 서버 statusOrder 와 같은 줄(작업중 → 워크플로 → 뒤에서). 서버에 상태가 늘면 여기도 본다.
@@ -366,7 +412,7 @@ fun SessionList(states: Map<String, MachineState>, sel: Sel?, mode: String, tree
                     .thenByDescending { it.lastActivity ?: 0.0 })
             val idle = tabs.count { it.status == "idle" }
             item(key = "h-${m.key}") {
-                MachineHeader(m, st, if (showIdle[m.key] == true) 0 else idle) {
+                MachineHeader(m, st, if (idleOpen(m.key)) 0 else idle) {
                     showIdle[m.key] = !(showIdle[m.key] ?: false)
                 }
             }
@@ -375,7 +421,7 @@ fun SessionList(states: Map<String, MachineState>, sel: Sel?, mode: String, tree
                 if (s in (st?.blocked ?: emptySet()) && st?.error == null) return@forEach   // 맨 위 «나를 기다림»에 있다
                 val group = tabs.filter { it.status == s && !isLive(it, System.currentTimeMillis() / 1000.0) }
                 if (group.isEmpty()) return@forEach
-                val hideIdle = s == "idle" && showIdle[m.key] != true
+                val hideIdle = s == "idle" && !idleOpen(m.key)
                 item(key = "sh-${m.key}-$s") {
                     StatusHead(s, group.size, trailing = if (s == "idle") (if (hideIdle) "펼치기" else "접기") else null,
                         onClick = if (s == "idle") ({ showIdle[m.key] = !(showIdle[m.key] ?: false) }) else null)
@@ -403,7 +449,7 @@ fun SessionList(states: Map<String, MachineState>, sel: Sel?, mode: String, tree
 fun StatsRow(states: Map<String, MachineState>, mode: String, onMode: (String) -> Unit, deskMode: Boolean,
              onDeskMode: (Boolean) -> Unit, full: Boolean?, onFull: () -> Unit) {
     // 통계 줄 + 보기 전환 — 대시보드 두 번째 줄(«☑ 창별 보기 · Claude 탭 50개 · 막힘 0 · …»)
-    val all = MACHINES.flatMap { states[it.key]?.tabs.orEmpty() }
+    val all = ListFilter.shown().flatMap { states[it.key]?.tabs.orEmpty() }
     FlowRow(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically) {
@@ -448,6 +494,36 @@ fun DeskNote() {
     }
 }
 
+/**
+ * 계정 한도 링(P2) — 계정마다 «5h ◔ 8% · 7d ◑ 54% · 리셋 06:00». 두 맥이 같은 계정을 보면 더 최근 값(at)을 쓴다.
+ * 원천은 각 맥 상태줄 사이드카라 그 계정으로 최근에 claude 가 돈 적이 있어야 값이 있다.
+ */
+@Composable
+fun AccountRings(states: Map<String, MachineState>) {
+    val accts = states.values.flatMap { it.accounts }.groupBy { it.account }
+        .mapValues { (_, l) -> l.maxBy { it.at } }.values.sortedBy { if (it.account == "default") "" else it.account }
+    if (accts.isEmpty()) return
+    val fmt = java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA)
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(start = 45.dp, end = 12.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        accts.forEach { a ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(if (a.account == "default") "기본" else a.account, color = C.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                listOf("5h" to a.fiveHour, "7d" to a.sevenDay).forEach { (k, w) ->
+                    if (w != null) {
+                        Text(k, color = C.dim, fontSize = 11.sp)
+                        if (w.expired) Text("리셋됨", color = C.dim, fontSize = 11.sp)
+                        else { Ring(w.pct, 13.dp); Text("${w.pct}%", color = if (w.pct >= 80) C.amberText else C.dim, fontSize = 11.sp) }
+                    }
+                }
+                a.sevenDay?.resetsAt?.takeIf { a.sevenDay.pct >= 80 && !a.sevenDay.expired }?.let {
+                    Text("· ${fmt.format(java.util.Date(it * 1000))} 리셋", color = C.dim, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
 /** «방금 끝남» — 턴이 끝나 입력 대기로 바뀐 지 이 초 이내. */
 const val JUST_DONE_SEC = 600.0
 
@@ -467,9 +543,11 @@ fun TopBar(states: Map<String, MachineState>) {
             androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.cmux_mark), null,
                 Modifier.size(22.dp))
             Text("cmux 관제실", color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
-            val up = MACHINES.count { states[it.key]?.connected == true }
+            // states 는 «보이는 맥»으로 걸러져 온다 — 전체 맥 수로 나누면 홈맥만 볼 때 멀쩡한데 «연결 1/3»으로 보였다(11-03)
+            val shownMacs = ListFilter.shown()
+            val up = shownMacs.count { states[it.key]?.connected == true }
             Dot(if (up > 0) C.green else C.red)
-            Text(if (up == MACHINES.size) "소켓 제어 가능" else "연결 $up/${MACHINES.size}", color = C.dim, fontSize = 12.5.sp)
+            Text(if (up == shownMacs.size) "소켓 제어 가능" else "연결 $up/${shownMacs.size}", color = C.dim, fontSize = 12.5.sp)
             Spacer(Modifier.weight(1f))
             // 테마 — 대시보드 theme.js 와 같은 세 상태 순환
             val eff = if (C.dark) "moon" else "sun"
@@ -492,6 +570,7 @@ fun TopBar(states: Map<String, MachineState>) {
         }
         Text("빌드 ${BuildConfig.BUILD_TIME}$sendNote", color = C.dim, fontSize = 11.5.sp,
             modifier = Modifier.padding(start = 45.dp, bottom = 8.dp))
+        AccountRings(states)
         Box(Modifier.fillMaxWidth().size(1.dp).background(C.border))
     }
 }
@@ -544,16 +623,21 @@ fun group(items: List<Item>): List<Row2> {
 @Composable
 fun ChatScreen(m: Machine, surfaceId: String, tab: Tab?, sendMode: String?, active: Boolean, showBack: Boolean,
                onBack: () -> Unit) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     var items by remember(surfaceId) { mutableStateOf<List<Item>>(emptyList()) }
     var before by remember(surfaceId) { mutableStateOf<Long?>(null) }
     var err by remember(surfaceId) { mutableStateOf<String?>(null) }
     var loadingOlder by remember(surfaceId) { mutableStateOf(false) }
     var olderFailed by remember(surfaceId) { mutableStateOf(false) }  // 실패하면 저절로 다시 부르지 않는다(버튼으로만)
     var screenMode by remember(surfaceId) { mutableStateOf(false) }
+    var workOpen by remember(surfaceId) { mutableStateOf(false) }      // P4 작업 확인(변경·파일·미리보기)
     var prompt by remember(surfaceId) { mutableStateOf<Prompt?>(null) }
     var follow by remember(surfaceId) { mutableStateOf(true) }     // 맨 아래 따라가기
     var unseen by remember(surfaceId) { mutableStateOf(0) }        // 따라가기를 멈춘 동안 새로 온 줄 수
     var autoScrolling by remember(surfaceId) { mutableStateOf(false) }  // 앱이 스스로 내리는 중 — 사람 스크롤로 치지 않는다
+    var landed by remember(surfaceId) { mutableStateOf(false) }    // 처음 연 뒤 맨 아래(지금 진행 지점)에 내려앉았나
+    var dragging by remember(surfaceId) { mutableStateOf(false) }  // 사람 손가락이 목록을 끄는 중
+    var touched by remember(surfaceId) { mutableStateOf(false) }   // 사람이 끌기 시작한 뒤 아직 스크롤이 멈추지 않았다
     var busy by remember(surfaceId) { mutableStateOf(false) }
     var actMsg by remember(surfaceId) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
@@ -582,9 +666,33 @@ fun ChatScreen(m: Machine, surfaceId: String, tab: Tab?, sendMode: String?, acti
     }
 
     // 사람이 스크롤하면 그 끝 위치로 따라가기를 정한다 — 위로 올리면 멈추고, 맨 아래로 내리면 다시 따라간다.
+    // ⚠️ 예전엔 isScrollInProgress 로 판정했다. 그러면 **앱이 스스로 한 스크롤**(이전 대화를 앞에 붙이며 보던 자리 보정)도
+    //    사람 스크롤로 잡혀 따라가기가 꺼졌고, 세션을 열면 최신 페이지 머리에 멈춰 사람이 맨 아래까지 내려야 했다(10-12 신고).
+    //    이제는 **손가락 끌기(DragInteraction)** 가 있었을 때만 따라가기를 바꾼다. 끌기가 끝나고 관성까지 멈춘 자리로 정한다.
     LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
-            .collect { (moving, fwd) -> if (moving && !autoScrolling) { follow = !fwd; if (!fwd) unseen = 0 } }
+        listState.interactionSource.interactions.collect { i ->
+            when (i) {
+                is DragInteraction.Start -> { dragging = true; touched = true; follow = false }
+                is DragInteraction.Stop, is DragInteraction.Cancel -> dragging = false
+            }
+        }
+    }
+    LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow { Triple(listState.isScrollInProgress, dragging, listState.canScrollForward) }
+            .collect { (moving, drag, fwd) ->
+                if (touched && !moving && !drag) { touched = false; follow = !fwd; if (!fwd) unseen = 0 }
+            }
+    }
+
+    // 맨 아래(지금 진행 지점)로. 방금 바꾼 items 가 목록에 반영될 때까지(머리 줄 + 행들 + 끝 여백) 잠깐 기다린다 —
+    // 예전엔 반영 전의 항목 수(처음엔 0)로 끝을 계산해 첫 착지가 통째로 건너뛰어졌다.
+    suspend fun toBottom() {
+        val want = group(items).size + 2
+        withTimeoutOrNull(1500) {
+            androidx.compose.runtime.snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= want }
+        }
+        val last = listState.layoutInfo.totalItemsCount - 1
+        if (last > 0) { autoScrolling = true; try { listState.scrollToItem(last) } finally { autoScrolling = false } }
     }
 
     // 이전 페이지를 앞에 붙인다. 보던 줄이 튀지 않게 늘어난 행 수만큼 스크롤 위치를 밀어 준다.
@@ -616,7 +724,8 @@ fun ChatScreen(m: Machine, surfaceId: String, tab: Tab?, sendMode: String?, acti
     // 위로 올리기만 하면 처음까지 간다(사용자 요청 2026-09-25). 한 번에 다 받지 않는 건 긴 세션의 셀룰러 비용 때문.
     LaunchedEffect(surfaceId, active) {
         androidx.compose.runtime.snapshotFlow {
-            Triple(listState.firstVisibleItemIndex <= 2 && items.isNotEmpty() && !olderFailed, before, loadingOlder)
+            // landed: 처음 열 때 목록 머리(0번)가 잠깐 보이는 것만으로 이전 대화를 부르지 않는다 — 맨 아래로 내려앉은 뒤부터
+            Triple(landed && listState.firstVisibleItemIndex <= 2 && items.isNotEmpty() && !olderFailed, before, loadingOlder)
         }.collect { (nearTop, b, loading) -> if (active && nearTop && b != null && !loading) loadOlder() }
     }
 
@@ -638,9 +747,9 @@ fun ChatScreen(m: Machine, surfaceId: String, tab: Tab?, sendMode: String?, acti
                 //    바뀌면 마지막 줄이 살짝 가려져 «맨 아래 아님»이 되고, 그 뒤로는 새 내용이 아래에 붙기만 하고
                 //    화면은 멈춰 있었다(사용자 신고 2026-09-25). 이제는 **사람이 위로 올렸을 때만** 따라가기를 멈춘다.
                 if (first || follow) {
-                    val last = listState.layoutInfo.totalItemsCount - 1
-                    if (last > 0) { autoScrolling = true; try { listState.scrollToItem(last) } finally { autoScrolling = false } }
+                    toBottom()
                     unseen = 0
+                    landed = true
                 } else if (grown > 0) unseen += grown
                 first = false
             }.onFailure { e -> err = e.message }
@@ -674,6 +783,10 @@ fun ChatScreen(m: Machine, surfaceId: String, tab: Tab?, sendMode: String?, acti
                         .clickable { Links.openHistory(hctx, hsid) }.padding(horizontal = 10.dp, vertical = 8.dp))
                 Spacer(Modifier.width(6.dp))
             }
+            Text("작업", color = C.text, fontSize = 13.sp,
+                modifier = Modifier.border(1.dp, C.border, RoundedCornerShape(10.dp))
+                    .clickable { workOpen = true }.padding(horizontal = 10.dp, vertical = 8.dp))
+            Spacer(Modifier.width(6.dp))
             TextSizeButton()
             Spacer(Modifier.width(8.dp))
             Text(if (screenMode) "대화" else "화면", color = C.text, fontSize = 13.sp,
@@ -681,6 +794,7 @@ fun ChatScreen(m: Machine, surfaceId: String, tab: Tab?, sendMode: String?, acti
                     .clickable { screenMode = !screenMode }.padding(horizontal = 12.dp, vertical = 8.dp))
         }
         Box(Modifier.fillMaxWidth().size(1.dp).background(C.border))
+        if (workOpen) WorkDialog(m, surfaceId, tab?.cwd) { workOpen = false }
         // 읽는 영역 — 글자 배율(«가» 버튼 · 두 손가락 핀치)을 여기에만 건다. 제목 줄은 그대로.
         val tsCtx = androidx.compose.ui.platform.LocalContext.current
         Box(Modifier.weight(1f).fillMaxWidth().pinchTextScale(tsCtx)) {
@@ -722,7 +836,7 @@ fun ChatScreen(m: Machine, surfaceId: String, tab: Tab?, sendMode: String?, acti
                             modifier = Modifier.padding(vertical = 6.dp).background(C.accent, RoundedCornerShape(16.dp))
                                 .clickable {
                                     follow = true; unseen = 0
-                                    scope.launch { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+                                    scope.launch { toBottom() }
                                 }.padding(horizontal = 14.dp, vertical = 7.dp))
                     }
                 }
@@ -744,11 +858,13 @@ fun ChatScreen(m: Machine, surfaceId: String, tab: Tab?, sendMode: String?, acti
                             act({ Api.answerQuestion(m, surfaceId, p.sig, ans) })
                         }
                     }
+                    "board" -> BoardSheet(p, m)
                     "review" -> ReviewSheet(p, sendMode, busy, actMsg) { n ->
                         act({ Api.answerReview(m, surfaceId, p.sig, n) },
                             after = { r -> if (!r.optBoolean("ok")) actMsg = "보냈지만 검토 화면이 그대로입니다 — 화면 원문을 확인하세요" })
                     }
                     else -> Composer(sendMode, busy, actMsg,
+                        upload = { u -> uploadUri(appCtx, m, surfaceId, u) },
                         onSend = { text, done -> act({ Api.send(m, surfaceId, text) }, done = done) },
                         onKey = { k -> act({ Api.key(m, surfaceId, k) }) })
                 }
@@ -779,6 +895,11 @@ fun ChatRow(r: Row2) {
                     Text(it.text ?: "", color = C.text, fontSize = 14.5.sp, lineHeight = 23.sp)
                 }
                 "question" -> QuestionCard(it)
+                // ※ recap — 자리를 비운 사이 Claude 가 남긴 요약(터미널의 «※ recap:» 줄). 잘리지 않게 전문을 보인다
+                "recap" -> SelectionContainer(Modifier.padding(horizontal = 16.dp)) {
+                    Text("※ recap  " + (it.text ?: ""), color = C.dim, fontSize = 13.5.sp, lineHeight = 21.sp,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                }
                 else -> Text(  // system · command
                     (if (it.kind == "command") "⌘ " else "· ") + (it.text ?: ""),
                     color = C.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,

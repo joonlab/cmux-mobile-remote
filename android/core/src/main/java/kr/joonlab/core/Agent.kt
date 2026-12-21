@@ -12,7 +12,9 @@ data class Machine(val key: String, val label: String, val base: String)
 /**
  * 맥 목록은 빌드 때 주입한다(core/build.gradle.kts → BuildConfig.CMR_MACHINES).
  * 형식: `key|이름|https://주소:포트` 를 쉼표로 잇는다. key 는 에이전트의 CMR_MACHINE 과 맞춘다(laptop·home 권장).
- * 비어 있으면 맥 목록이 빈 채로 뜬다 — README «설정» 참고.
+ * 비어 있으면 맥 목록이 빈 채로 뜬다 — README «설정» 참고. 값을 만드는 방법은 앱마다 다르다
+ * (관제실: local.properties 의 cmr.machines, 기록: agent.properties 의 두 맥 → 자리표시 주소까지).
+ * 이 파일은 두 저장소가 똑같이 나눠 쓴다(scripts/check-shared.sh).
  */
 val MACHINES: List<Machine> = parseMachines(BuildConfig.CMR_MACHINES)
 

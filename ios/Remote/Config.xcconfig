@@ -1,0 +1,8 @@
+// 프로젝트 공통 설정(project.yml 의 configFiles 가 Debug·Release 에 붙인다).
+//
+// 팀 ID 는 저장소에 넣지 않는다. 실기기에 서명해 설치하려면 ios/Local.xcconfig 를 만들고
+//   DEVELOPMENT_TEAM = XXXXXXXXXX
+// 한 줄을 적는다(ios/.gitignore 가 이 파일을 뺀다). 파일이 없으면 아래 빈 값 그대로라 시뮬레이터·서명 없는 빌드가 된다.
+DEVELOPMENT_TEAM =
+
+#include? "../Local.xcconfig"

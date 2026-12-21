@@ -21,7 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.core.view.WindowCompat
 
 /**
- * core 컴포넌트가 쓰는 색 — 앱이 주입한다(관제실 = Emerald Noir `C`).
+ * core 컴포넌트가 쓰는 색 — 앱이 주입한다(관제실 = Emerald Noir `C`, 기록 = 크림슨 팔레트).
  * 값은 getter 로 읽는다: 앱 쪽 구현이 [ThemeMode.dark] 를 읽으면 테마를 바꿀 때 읽은 자리만 다시 그려진다.
  */
 interface CorePalette {

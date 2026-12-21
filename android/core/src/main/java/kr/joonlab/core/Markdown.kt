@@ -160,14 +160,35 @@ private fun Double.em() = androidx.compose.ui.unit.TextUnit(this.toFloat(), andr
 private fun linkStyle(accent: Color) = TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline))
 
 /**
+ * 찾기어 강조 — 이미 만든 AnnotatedString(마크다운 해석 뒤)의 글자에만 배경을 입힌다(마크업·링크는 그대로).
+ * terms 는 소문자로 준다. 소문자로 바꾸면 길이가 달라지는 글(드묾)은 위치가 어긋나므로 강조하지 않는다.
+ */
+fun highlightTerms(a: AnnotatedString, terms: List<String>, bg: Color): AnnotatedString {
+    if (terms.isEmpty() || a.isEmpty()) return a
+    val lo = a.text.lowercase()
+    if (lo.length != a.text.length) return a
+    var hit = false
+    val b = AnnotatedString.Builder(a)
+    for (t in terms) {
+        if (t.isEmpty()) continue
+        var i = lo.indexOf(t)
+        while (i >= 0) { b.addStyle(SpanStyle(background = bg), i, i + t.length); hit = true; i = lo.indexOf(t, i + t.length) }
+    }
+    return if (hit) b.toAnnotatedString() else a
+}
+
+/**
  * 마크다운 본문. 색은 주입된 팔레트에서 — 본문 color, 코드 바탕 panel2, 링크 accent, 선 border.
  * 파싱은 text 가 바뀔 때만 한다(대화 목록이 다시 그려질 때마다 파싱하지 않는다).
+ * highlight = 찾기어(소문자) — 해석한 글자에 highlightBg 배경을 입힌다(기록 앱의 대화 안 찾기).
  */
 @Composable
 fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = LocalPalette.current.text,
-                 fontSize: TextUnit = 14.sp, lineHeight: TextUnit = 22.sp) {
+                 fontSize: TextUnit = 14.sp, lineHeight: TextUnit = 22.sp,
+                 highlight: List<String> = emptyList(), highlightBg: Color = Color(0x66F97316)) {
     val c = LocalPalette.current
     val blocks = remember(text) { parseMarkdown(text) }
+    fun inlineMarkdown(s: String, accent: Color, codeBg: Color) = highlightTerms(kr.joonlab.core.inlineMarkdown(s, accent, codeBg), highlight, highlightBg)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (b in blocks) when (b) {
             is MdBlock.Heading -> Text(inlineMarkdown(b.text, c.accent, c.panel2), color = color, fontWeight = FontWeight.Bold,
@@ -178,7 +199,8 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = Loc
             is MdBlock.Code -> Box(Modifier.fillMaxWidth().background(c.panel2, RoundedCornerShape(8.dp))
                 .border(1.dp, c.border, RoundedCornerShape(8.dp)).horizontalScroll(rememberScrollState())
                 .padding(horizontal = 10.dp, vertical = 8.dp)) {
-                Text(b.text, color = color, fontFamily = FontFamily.Monospace, fontSize = fontSize * 0.86f, lineHeight = lineHeight * 0.86f,
+                Text(highlightTerms(AnnotatedString(b.text), highlight, highlightBg), color = color, fontFamily = FontFamily.Monospace,
+                    fontSize = fontSize * 0.86f, lineHeight = lineHeight * 0.86f,
                     softWrap = false)
             }
             is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {

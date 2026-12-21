@@ -1,0 +1,33 @@
+
+ ▐▛███▛█   Claude Code v2.1.339
+▝▜██████▀  Haiku 5.5 · Claude Ultra
+ ▝▝   ▝▝   /Users/demo
+
+
+❯ AskUserQuestion 도구로 질문 두 개를 한 번에 물어봐. 1) 좋아하는 색(빨강/파랑/초록) 2) 좋아하는   
+  계절(봄/여름/가을, multiSelect). 다른 일은 하지 마.                                              
+
+
+
+
+
+
+
+
+
+
+
+
+
+───────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  좋아하는 색 ✔   좋아하는 계절 ✔   Submit 
+
+  좋아하는 색:    파랑 
+  좋아하는 계절:  봄, 겨울
+           
+  ❯ 1. Submit answers
+    2. Cancel
+    
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel
+    
+  

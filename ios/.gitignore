@@ -1,0 +1,5 @@
+build/
+*.xcodeproj/xcuserdata
+*.xcodeproj/project.xcworkspace/xcuserdata
+# 실기기 서명용 팀 ID — 저장소에 넣지 않는다(각 앱의 Config.xcconfig 가 #include? 로 읽는다)
+Local.xcconfig

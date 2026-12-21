@@ -1,0 +1,35 @@
+  TAIL=14; $P "$R/scripts/menu_quiz.py" pick 1 | tail -13)
+  ⎿  ❯ 1. Noodles
+          Warm broth with vegetables
+       2. Rice bowl
+          Grilled tofu, greens and a soft egg
+       3. Sandwich
+          Quick and light
+       4. Skip lunch
+          I will eat later
+       5. Type something.
+     ──────────────────────────────────────────────────────────────────────────────────────────────
+     ──────
+       6. Chat about this
+
+     Enter to select · Tab/Arrow keys to navigate · Esc to cancel
+  ⎿  (timeout 10m)
+
+⏺ Bash(R="/Users/demo.user/Desktop/projects/demo/menu_quiz/_run
+  /part-1"; P=/Users/demo.user/.pyenv/versions/3.12.10/bin/python3; export QZLANG=en QZROWS=80
+  TAIL=14; $P "$R/scripts/menu_quiz.py" pick 5 "Noodles (extra vegetables)" |
+  tail -13)
+     (ctrl+b to run in background)
+
+· Hatching… (10m 1s · ↓ 22.6k tokens)
+  ⎿  Tip: Use /btw to ask a quick side question without interrupting Claude's current work
+                                                                                    204402 tokens
+───────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+───────────────────────────────────────────────────────────────────────────────────────────────────
+  [Opus 5.5] 📁demo.user 🏠demo ██░░░░░░░░ 20% (204.4k) | 💰 $3.834
+  📆 ▓▓░░░ 43%→11/20 6am │ 📖 Fable ░░░░░ 0%
+  📅 1/14 10:00 예시 일정 A · 1/16 종일 예시 일정 B
+  🏢 1/12(월) 10:00 예시 일정 C
+  💵 $1=₩1,000 · 100¥=₩900
+  ⏵⏵ bypass permissions on (shift+tab to cycle)
