@@ -195,12 +195,12 @@ def test_resumed_workflow_uses_latest_task_id_and_drops_dead_agents():
 
 def test_parse_notification_list_when_feed_file_is_absent():
     # cmux 0.64.19 — 피드 파일이 없어 «알림 피드 읽기 실패». 본문에 «|»·줄바꿈이 있어도 칸이 밀리면 안 된다
-    text = ("0:F679D990-D95E-41E4-8986-88AE759F765B|18C981BE-D69E-47AE-A6CD-0CD49448916D|79195714-11A4-460F-BE4A-0B26750CA7D2"
-            "|read|Claude Code|Waiting|Claude is waiting for your input|2026-11-02T00:26:37Z|pct:AITOP-릴레이\n"
-            "1:836F5530-3E45-4F93-886B-D846358CD383|8C51EA29-6003-4647-AA9C-53354E80B372|5FB26793-1665-44BE-B357-D18D5BC43F0F"
+    text = ("0:AAAAAAAA-0000-4000-8000-000000000001|AAAAAAAA-0000-4000-8000-000000000002|AAAAAAAA-0000-4000-8000-000000000003"
+            "|read|Claude Code|Waiting|Claude is waiting for your input|2026-11-02T00:26:37Z|pct:예시-작업\n"
+            "1:BBBBBBBB-0000-4000-8000-000000000001|BBBBBBBB-0000-4000-8000-000000000002|BBBBBBBB-0000-4000-8000-000000000003"
             "|unread|Claude question||고를까요? [A|B]\n둘째 줄|2026-11-02T00:26:15Z|\n")
     a, b = nav.parse_notification_list(text)
-    assert a["surfaceId"] == "79195714-11A4-460F-BE4A-0B26750CA7D2" and a["isRead"] and a["subtitle"] == "Waiting"
+    assert a["surfaceId"] == "AAAAAAAA-0000-4000-8000-000000000003" and a["isRead"] and a["subtitle"] == "Waiting"
     assert b["body"] == "고를까요? [A|B]\n둘째 줄" and not b["isRead"] and nav._notif_kind(b) == "question"
     assert a["createdAt"] - b["createdAt"] == 22                # 37초 − 15초, 피드 파일과 같은 기준의 시각
 

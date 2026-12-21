@@ -311,6 +311,7 @@ def _parse(lines):
         s = lines[i].strip()
         if not s:
             continue
+        s = s[:1].upper() + s[1:]   # Claude Code 2.1.353 부터 안내 줄이 소문자로 시작(tab to amend · … · esc to cancel)
         # 진짜 안내 줄은 맨 앞(질문 0칸·권한 1칸)에서 시작한다. «⎿» 아래 도구 출력은 5칸 넘게 들여 써진다 —
         # 다른 Claude 의 질문 화면을 녹화·캡처하는 작업에서 그 글자를 진짜 질문으로 읽어 막힘 알림이 83번 깜빡였다(실측).
         if len(lines[i]) - len(lines[i].lstrip()) > 2 and s.startswith(

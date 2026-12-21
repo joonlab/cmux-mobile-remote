@@ -133,11 +133,9 @@ flowchart LR
 git clone https://github.com/joonlab/cmux-mobile-remote
 cd cmux-mobile-remote
 
-# 관제실 모듈(웹 대시보드 저장소)을 vendor/cmux-dash 에 받는다.
-# 제가 확인한 커밋은 fix/restore-gates-and-question-status 브랜치의 599c0fc 입니다
-# (Claude Code 2.1.339 의 새 질문·권한 화면을 읽으려면 이 커밋 이후가 필요합니다).
-git clone -b fix/restore-gates-and-question-status \
-  https://github.com/joonlab/cmux-state-dashboard vendor/cmux-dash
+# 관제실 모듈(웹 대시보드 저장소)을 vendor/cmux-dash 에 받는다(기본 브랜치 main).
+# Claude Code 2.1.339 의 새 질문·권한 화면을 읽으려면 599c0fc 이후가 필요하고, main 에 들어 있습니다.
+git clone https://github.com/joonlab/cmux-state-dashboard vendor/cmux-dash
 
 python3 -m venv agent/.venv
 agent/.venv/bin/pip install -r agent/requirements.txt
